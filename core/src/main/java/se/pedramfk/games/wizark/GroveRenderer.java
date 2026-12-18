@@ -69,7 +69,7 @@ final class GroveRenderer implements Disposable {
     }
 
     void draw(Battle battle, Player player, List<TiledMapTileMapObject> landmarks, OrthographicCamera camera,
-              boolean gamepad, LandmarkShops shops) {
+              Gamepad pad, LandmarkShops shops) {
         time = battle.run.time;
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
@@ -157,7 +157,7 @@ final class GroveRenderer implements Disposable {
                 batch.setColor(Color.WHITE);
             }
         }
-        if (gamepad && battle.run.mode == Mode.PLAYING) {
+        if (pad.active && battle.run.mode == Mode.PLAYING) {
             // The stick has no mouse pointer. Mark the bolt path just beyond the wand.
             Vector2 direction = battle.run.channelTime > 0 ? battle.rayDirection : player.getAim();
             float x = player.getX() + direction.x * 53;
@@ -187,10 +187,10 @@ final class GroveRenderer implements Disposable {
             Site nearby = shops.nearest(battle.hero);
             if (battle.run.mode == Mode.REST) {
                 for (Site site : shops.sites) {
-                    if (site != nearby) sign(site, camera, null, gamepad);
+                    if (site != nearby) sign(site, camera, null, "");
                 }
             }
-            if (nearby != null) sign(nearby, camera, battle.hero, gamepad);
+            if (nearby != null) sign(nearby, camera, battle.hero, pad.active ? pad.label(Gamepad.Action.TRADE) : "F");
         }
         batch.setColor(Color.WHITE);
         batch.end();
@@ -385,12 +385,13 @@ final class GroveRenderer implements Disposable {
         batch.setColor(Color.WHITE);
     }
 
-    private void sign(Site site, OrthographicCamera camera, Vector2 visitor, boolean gamepad) {
+    private void sign(Site site, OrthographicCamera camera, Vector2 visitor, String shortcut) {
         float roof = site.shop == RunState.Shop.WELL ? 0.61f : 0.9f;
         float x = Math.round(site.position.x);
         float y = Math.round(site.position.y + site.height * roof + 15);
         boolean near = visitor != null;
-        float width = near ? 98 : 74;
+        int keyWidth = Math.max(20, shortcut.length() * 8 + 5);
+        float width = near ? 86 + keyWidth : 74;
         Color edge = near ? MINT : GOLD;
         if (!near && (Math.abs(x - camera.position.x) > camera.viewportWidth / 2 - width / 2
                 || Math.abs(y - camera.position.y) > camera.viewportHeight / 2 - 100)) return;
@@ -408,12 +409,12 @@ final class GroveRenderer implements Disposable {
         batch.draw(pixel, left + 1, y - 11, width - 2, 22);
         if (near) {
             batch.setColor(MINT);
-            batch.draw(pixel, left + 3, y - 9, 20, 18);
+            batch.draw(pixel, left + 3, y - 9, keyWidth, 18);
             numbers.setColor(INK);
-            numbers.draw(batch, gamepad ? "A" : "F", left + 13, y + 6, 0, Align.center, false);
+            numbers.draw(batch, shortcut, left + 3 + keyWidth / 2f, y + 6, 0, Align.center, false);
         }
         numbers.setColor(edge);
-        numbers.draw(batch, site.shop.title, x + (near ? 11 : 0), y + 6, 0, Align.center, false);
+        numbers.draw(batch, site.shop.title, x + (near ? keyWidth / 2f + 2 : 0), y + 6, 0, Align.center, false);
         batch.setColor(Color.WHITE);
     }
 

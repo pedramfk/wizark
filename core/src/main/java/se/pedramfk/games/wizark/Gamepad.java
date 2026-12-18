@@ -2,6 +2,7 @@ package se.pedramfk.games.wizark;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
+import com.badlogic.gdx.Preferences;
 import com.badlogic.gdx.controllers.Controller;
 import com.badlogic.gdx.controllers.ControllerMapping;
 import com.badlogic.gdx.controllers.Controllers;
@@ -9,11 +10,40 @@ import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.GdxRuntimeException;
 
+import java.util.EnumMap;
 import java.util.EnumSet;
+
+import static se.pedramfk.games.wizark.Gamepad.Button.*;
 
 /** A single snapshot per frame, shared by gameplay and menus. */
 final class Gamepad {
-    enum Button { A, B, FIRE, DASH, SLAM, BEAM, PLUS, MINUS, LEFT, RIGHT, DOWN, UP }
+    enum Button {
+        A("A"), B("B"), X("X"), Y("Y"), L("L"), R("R"), ZL("ZL"), ZR("ZR"),
+        PLUS("+"), MINUS("-"), LEFT("D-L"), RIGHT("D-R"), DOWN("D-Dn"), UP("D-Up"), L3("L3"), R3("R3");
+
+        final String label;
+
+        Button(String label) {
+            this.label = label;
+        }
+    }
+
+    enum Action {
+        STRIKE("Strike", ZR), DASH("Dash", ZL), SLAM("Slam", L), BEAM("Beam", R),
+        JUMP("Jump", B), STRIKE_ALT("Strike (alternate)", Y), DASH_ALT("Dash (alternate)", X),
+        HEAL("Health potion", LEFT), MANA("Mana potion", RIGHT), TRADE("Trade", A),
+        SUPPLIES("Open supplies", MINUS), NEXT_WAVE("Start next wave", UP), PAUSE("Pause", PLUS), MUTE("Toggle sound", DOWN);
+
+        final String label;
+        final Button defaultButton;
+
+        Action(String label, Button defaultButton) {
+            this.label = label;
+            this.defaultButton = defaultButton;
+        }
+    }
+
+    static final Action[] ACTIONS = Action.values();
 
     private static final float DEAD_ZONE = 0.20f;
     // The desktop Jamepad mapping exposes the SDL triggers only as axes.
@@ -23,6 +53,8 @@ final class Gamepad {
     final Vector2 aim = new Vector2();
     private final EnumSet<Button> held = EnumSet.noneOf(Button.class);
     private final EnumSet<Button> previous = EnumSet.noneOf(Button.class);
+    private final EnumMap<Action, Button> bindings = new EnumMap<>(Action.class);
+    private Preferences preferences;
     private Controller controller;
     private boolean unavailable;
     private int stickX, stickY;
@@ -30,6 +62,68 @@ final class Gamepad {
     int selectedUpgrade;
 
     private int shopSize = 4;
+
+    Gamepad() {
+        resetBindings();
+    }
+
+    void loadBindings(Preferences preferences) {
+        this.preferences = preferences;
+        try {
+            EnumMap<Action, Button> loaded = new EnumMap<>(Action.class);
+            EnumSet<Button> used = EnumSet.noneOf(Button.class);
+            for (Action action : ACTIONS) {
+                Button button = Button.valueOf(preferences.getString(action.name(), action.defaultButton.name()));
+                if (!used.add(button)) return;
+                loaded.put(action, button);
+            }
+            bindings.putAll(loaded);
+        } catch (IllegalArgumentException ignored) {
+            // Retain defaults when settings contain an unknown button.
+        }
+    }
+
+    private void saveBindings() {
+        if (preferences == null) return;
+        for (Action action : ACTIONS) preferences.putString(action.name(), bindings.get(action).name());
+        preferences.flush();
+    }
+
+    void resetBindings() {
+        for (Action action : ACTIONS) bindings.put(action, action.defaultButton);
+        saveBindings();
+    }
+
+    void bind(Action selected, Button button) {
+        Button old = bindings.get(selected);
+        for (Action action : ACTIONS) {
+            if (bindings.get(action) == button) {
+                bindings.put(action, old);
+                break;
+            }
+        }
+        bindings.put(selected, button);
+        saveBindings();
+    }
+
+    String label(Action action) {
+        return bindings.get(action).label;
+    }
+
+    String labels(Action action, Action alternate) {
+        return label(action) + " / " + label(alternate);
+    }
+
+    boolean connected() {
+        return controller != null;
+    }
+
+    Button newlyPressedButton() {
+        for (Button button : held) {
+            if (!previous.contains(button)) return button;
+        }
+        return null;
+    }
 
     void poll(int choices) {
         shopSize = choices;
@@ -71,18 +165,20 @@ final class Gamepad {
         stick(aim, m.axisRightX, m.axisRightY);
         button(Button.A, m.buttonA);
         button(Button.B, m.buttonB);
-        button(Button.FIRE, m.buttonY);
-        button(Button.DASH, m.buttonX);
-        button(Button.SLAM, m.buttonL1);
-        button(Button.BEAM, m.buttonR1);
+        button(Button.Y, m.buttonY);
+        button(Button.X, m.buttonX);
+        button(Button.L, m.buttonL1);
+        button(Button.R, m.buttonR1);
+        button(Button.L3, m.buttonLeftStick);
+        button(Button.R3, m.buttonRightStick);
         button(Button.PLUS, m.buttonStart);
         button(Button.MINUS, m.buttonBack);
         button(Button.LEFT, m.buttonDpadLeft);
         button(Button.RIGHT, m.buttonDpadRight);
         button(Button.DOWN, m.buttonDpadDown);
         button(Button.UP, m.buttonDpadUp);
-        if (trigger(m.buttonL2, ZL_AXIS)) held.add(Button.DASH);
-        if (trigger(m.buttonR2, ZR_AXIS)) held.add(Button.FIRE);
+        if (trigger(m.buttonL2, ZL_AXIS)) held.add(Button.ZL);
+        if (trigger(m.buttonR2, ZR_AXIS)) held.add(Button.ZR);
 
         if (!previous.containsAll(held)) active = true;
         else if (desktopInput) active = false;
@@ -134,5 +230,13 @@ final class Gamepad {
 
     boolean pressed(Button button) {
         return down(button) && !previous.contains(button);
+    }
+
+    boolean down(Action action) {
+        return down(bindings.get(action));
+    }
+
+    boolean pressed(Action action) {
+        return pressed(bindings.get(action));
     }
 }

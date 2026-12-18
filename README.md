@@ -30,7 +30,9 @@ On the title screen, choose **New game** with Enter or A, **Tutorial** with T or
 
 Connect the controller with a USB data cable before launch or while playing. Press **A** to start. The HUD follows the last input device used. If the active controller disconnects during combat, the game pauses.
 
-| Switch control | Action |
+Open **Button mapping** from the title or pause screen with **R** on the controller, **C** on the keyboard, or a click. Select an action and press the button, trigger, or stick click you want to use. The two actions swap if that button is already assigned. Changes save automatically across runs. Press **Y** or **Delete** in the mapping screen to restore defaults. Menus keep their standard controls.
+
+| Default Switch control | Action |
 | --- | --- |
 | Left stick | Move at variable speed |
 | Right stick | Aim independently. With the stick centered, aim follows movement or keeps the last direction while standing still |
@@ -184,11 +186,18 @@ Now lets add some more waves, bosses, ability upgrades, skins, barrels that can 
 - Everythimg should cost more (power ups, mana, skins, etc. ...), the game does not feel balanced at all.
 - The strike attack is maxed out early on and does not drain the mana at all.
 
+- Enable support for playing with another person:
+  - Play against each other.
+  - Play together against enemies.
+  - Both players must be visible on camera.
+  - Support for connecting and using 2 Nintendo Switch controllers.
 
-- Play with others:
+
+- Enable support for playing with another person:
   - Should only be sufficient to have the executable JAR file.
-  - Play against others on localhost.
-  - Play together with others on localhost.
+  - Play against each other on localhost.
+  - Play together against enemies on localhost.
+
 - Make compatible with multiple controllers (ps 5, switch)
 - Once all waves are beaten, move to new map through portal
     - Give player time to acquire everything  first

@@ -16,6 +16,7 @@ import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.Disposable;
 
 import se.pedramfk.games.wizark.GroveArt.Icon;
+import se.pedramfk.games.wizark.Gamepad.Action;
 import se.pedramfk.games.wizark.RunState.Ability;
 import se.pedramfk.games.wizark.RunState.Mode;
 import se.pedramfk.games.wizark.RunState.Shop;
@@ -42,7 +43,7 @@ final class GroveHud implements Disposable {
     private static final Color VEIL = Color.valueOf("070d1ab0");
 
     private static final Ability[] SPELLS = Ability.values();
-    private static final String[] PAD_SPELLS = {"ZR", "ZL", "L", "R"};
+    private static final Action[] PAD_SPELLS = {Action.STRIKE, Action.DASH, Action.SLAM, Action.BEAM};
     private static final Upgrade[] MASTERY = {Upgrade.WIDE, Upgrade.RAMMING, Upgrade.QUAKE, Upgrade.CHANNEL};
     private static final int CARD_WIDTH = 250, GAP = 12;
     private static final int MAP_WIDTH = 146, MAP_HEIGHT = 136;
@@ -64,6 +65,7 @@ final class GroveHud implements Disposable {
     private final Color pulse = new Color();
     private SpriteBatch batch;
     private boolean gamepad;
+    private Gamepad pad;
     private int width, height;
     private int stockCount;
     private float clock;
@@ -108,12 +110,13 @@ final class GroveHud implements Disposable {
         height = Math.round(h / scale);
     }
 
-    void draw(SpriteBatch batch, RunState run, boolean muted, boolean gamepad, int selectedUpgrade,
+    void draw(SpriteBatch batch, RunState run, boolean muted, Gamepad pad,
               Vector2 hero, GroveTreasure treasure) {
         layout();
         clock += Gdx.graphics.getDeltaTime();
         this.batch = batch;
-        this.gamepad = gamepad;
+        this.pad = pad;
+        gamepad = pad.active;
         batch.setProjectionMatrix(projection.setToOrtho2D(0, 0, width, height));
         batch.begin();
         if (run.mode == Mode.PLAYING || run.mode == Mode.REST) {
@@ -127,7 +130,7 @@ final class GroveHud implements Disposable {
                 case READY: welcome(run); break;
                 case SHOP:
                     stockCount = run.shop.stock.length;
-                    shop(run, gamepad ? selectedUpgrade : hoveredUpgrade());
+                    shop(run, gamepad ? pad.selectedUpgrade : hoveredUpgrade());
                     break;
                 case PAUSED: pause(run, muted); break;
                 case WON:
@@ -154,7 +157,83 @@ final class GroveHud implements Disposable {
                 saved ? "Wave " + run.savedWave : "No checkpoint yet", hover == 2, saved);
         text(body, run.noticeTime > 0 ? run.notice : "Autosaves at wave start and during breaks",
                 x, y + 120, run.noticeTime > 0 ? GOLD : DIM);
-        text(body, gamepad ? "+    Controls" : "Esc    Controls", x, y + 149, MINT);
+        text(body, gamepad ? "+    Controls" : "Esc    Controls", x - 112, y + 149, MINT);
+        mappingShortcut(x + 103, y + 149);
+    }
+
+    private void mappingShortcut(int x, int y) {
+        plate(x - 88, y - 14, 176, 28, TILE);
+        text(body, gamepad ? "R    Button mapping" : "C    Button mapping", x, y, MINT);
+    }
+
+    boolean overMappingShortcut(Mode mode) {
+        layout();
+        int x = width / 2 + (mode == Mode.READY ? 103 : 0);
+        int y = height / 2 + (mode == Mode.READY ? 149 : 181);
+        return Math.abs(mouseX() - x) <= 88 && Math.abs(mouseY() - y) <= 14;
+    }
+
+    private static final int MAPPING_WIDTH = 560, MAPPING_HEIGHT = 442;
+    private static final int MAPPING_ROWS = Gamepad.ACTIONS.length / 2;
+
+    private int mappingX(int index) {
+        return width / 2 - 258 + (index / MAPPING_ROWS) * 264;
+    }
+
+    private int mappingY(int index) {
+        return (height - MAPPING_HEIGHT) / 2 + 88 + (index % MAPPING_ROWS) * 36;
+    }
+
+    int mappingHit() {
+        layout();
+        float x = mouseX(), y = mouseY();
+        for (int i = 0; i < Gamepad.ACTIONS.length; i++) {
+            int left = mappingX(i), top = mappingY(i);
+            if (x >= left && x <= left + 252 && y >= top && y <= top + 32) return i;
+        }
+        float footer = (height - MAPPING_HEIGHT) / 2 + 410;
+        if (Math.abs(y - footer) > 15) return -1;
+        if (Math.abs(x - (width / 2 - 128)) <= 110) return Gamepad.ACTIONS.length;
+        if (Math.abs(x - (width / 2 + 128)) <= 110) return Gamepad.ACTIONS.length + 1;
+        return -1;
+    }
+
+    void drawMappings(SpriteBatch batch, Gamepad pad, int selected, boolean capturing) {
+        layout();
+        this.batch = batch;
+        batch.setProjectionMatrix(projection.setToOrtho2D(0, 0, width, height));
+        batch.begin();
+        rect(0, 0, width, height, VEIL);
+        int center = width / 2, top = (height - MAPPING_HEIGHT) / 2;
+        panel(center - MAPPING_WIDTH / 2, top, MAPPING_WIDTH, MAPPING_HEIGHT);
+        text(title, "Button mapping", center, top + 32, GOLD);
+        text(body, "Gameplay bindings apply across all runs. Menu controls are fixed.", center, top + 65, DIM);
+        int hovered = pad.active ? -1 : mappingHit();
+        for (int i = 0; i < Gamepad.ACTIONS.length; i++) {
+            Action action = Gamepad.ACTIONS[i];
+            int x = mappingX(i), y = mappingY(i);
+            boolean highlighted = selected == i || (!capturing && hovered == i);
+            plate(x, y, 252, 32, highlighted ? MINT : EDGE);
+            plate(x + 2, y + 2, 248, 28, highlighted ? HOVER : TILE);
+            text(heading, action.label, x + 96, y + 15, highlighted ? Color.WHITE : CREAM);
+            key(capturing && selected == i ? "..." : pad.label(action), x + 217, y + 15, 54);
+        }
+        String help = "Arrows or D-pad to select. Enter, A, or click to change.";
+        if (capturing) help = pad.connected()
+                ? "Press a controller button. Its current action will swap with this one."
+                : "Connect a controller, then press the button you want to use.";
+        text(body, help, center, top + 365, capturing ? GOLD : CREAM);
+        text(body, capturing ? "Press the current button to keep it, or use Cancel." : "Changes are saved automatically.",
+                center, top + 385, DIM);
+        if (!capturing) mappingFooter("Del / Y   Reset defaults", center - 128, top + 410);
+        mappingFooter(capturing ? "Esc   Cancel" : "Esc / B   Back", center + 128, top + 410);
+        batch.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    private void mappingFooter(String label, int x, int y) {
+        plate(x - 110, y - 15, 220, 30, TILE);
+        text(heading, label, x, y, MINT);
     }
 
     private int startY(int index) {
@@ -191,15 +270,15 @@ final class GroveHud implements Disposable {
         panel(x - 110, 12, 220, 62);
         icon(Icon.COIN, x - 87, 32);
         text(heading, String.valueOf(run.coins), x - 55, 32, GOLD);
-        key(gamepad ? "-" : "B", x + 12, 32, 24);
+        key(gamepad ? pad.label(Action.SUPPLIES) : "B", x + 3, 32, gamepad ? 44 : 24);
         boolean canBuy = false;
         for (Upgrade upgrade : RunState.Shop.SUPPLIES.stock) {
             if (run.level(upgrade) < upgrade.maxLevel && run.coins >= run.price(upgrade)) canBuy = true;
         }
         text(heading, "Supplies", x + 62, 32, canBuy ? MINT : CREAM);
         text(body, "Damage  " + run.damage, x - 53, 56, DIM);
-        String shortcut = gamepad ? "+   Pause" : "Esc   Pause";
-        if (muted) shortcut = gamepad ? "Down   Unmute" : "M   Unmute";
+        String shortcut = gamepad ? pad.label(Action.PAUSE) + "   Pause" : "Esc   Pause";
+        if (muted) shortcut = gamepad ? pad.label(Action.MUTE) + "   Unmute" : "M   Unmute";
         text(body, shortcut, x + 49, 56, DIM);
 
         if (run.noticeTime > 0) {
@@ -216,9 +295,9 @@ final class GroveHud implements Disposable {
         text(heading, "Training grounds", x, 32, GOLD);
         text(body, run.kills + (run.kills == 1 ? " target defeated" : " targets defeated"), x, 55, CREAM);
         panel(width - 232, 12, 220, 62);
-        key(gamepad ? "D-pad Up" : "Enter", width - 179, 32, 74);
+        key(gamepad ? pad.label(Action.NEXT_WAVE) : "Enter", width - 179, 32, 74);
         text(body, "Start wave 1", width - 79, 32, MINT);
-        text(body, gamepad ? "+    Controls" : "Esc    Controls", width - 122, 57, DIM);
+        text(body, gamepad ? pad.label(Action.PAUSE) + "    Controls" : "Esc    Controls", width - 122, 57, DIM);
         String task, tip;
         switch (run.lesson) {
             case 0:
@@ -226,32 +305,32 @@ final class GroveHud implements Disposable {
                 tip = gamepad ? "Aim with the right stick as you move." : "Aim with the mouse as you move.";
                 break;
             case 1:
-                task = gamepad ? "Hold ZR or Y to fire" : "Hold Q or right mouse to fire";
+                task = gamepad ? "Hold " + pad.labels(Action.STRIKE, Action.STRIKE_ALT) + " to fire" : "Hold Q or right mouse to fire";
                 tip = "Aim at a target. Each strike costs " + run.cost(Ability.BOLT) + " MP.";
                 break;
             case 2:
-                task = gamepad ? "Dash with ZL or X" : "Dash with Shift";
+                task = gamepad ? "Dash with " + pad.labels(Action.DASH, Action.DASH_ALT) : "Dash with Shift";
                 tip = "Dash along your movement or stand still to dash where you aim.";
                 break;
             case 3:
-                task = gamepad ? "Press L to slam" : "Press E to slam";
+                task = gamepad ? "Press " + pad.label(Action.SLAM) + " to slam" : "Press E to slam";
                 tip = "Get close to stun targets and clear nearby projectiles.";
                 break;
             case 4:
-                task = "Press R to cast a beam";
+                task = "Press " + (gamepad ? pad.label(Action.BEAM) : "R") + " to cast a beam";
                 tip = "Line up two targets to hit them both with a single cast.";
                 break;
             case 5:
-                task = gamepad ? "Jump with B" : "Jump with Space";
+                task = gamepad ? "Jump with " + pad.label(Action.JUMP) : "Jump with Space";
                 tip = "Time a jump to dodge incoming attacks.";
                 break;
             case 6:
-                task = gamepad ? "Press D-pad right to drink mana" : "Press 2 to drink mana";
-                tip = gamepad ? "D-pad left restores health." : "Press 1 to drink a health potion.";
+                task = gamepad ? "Press " + pad.label(Action.MANA) + " to drink mana" : "Press 2 to drink mana";
+                tip = gamepad ? "Press " + pad.label(Action.HEAL) + " to drink a health potion." : "Press 1 to drink a health potion.";
                 break;
             default:
                 task = "Free practice";
-                tip = gamepad ? "Try a combo or press D-pad Up to start wave 1." :
+                tip = gamepad ? "Try a combo or press " + pad.label(Action.NEXT_WAVE) + " to start wave 1." :
                         "Try a combo or press Enter to start wave 1.";
         }
         panel(x - 246, y, 492, 66);
@@ -271,7 +350,7 @@ final class GroveHud implements Disposable {
             rect(57, 23, 106, 16, pulse);
             plate(12, 78, 240, 29, WARNING);
             icon(Icon.HEALTH, 30, 92);
-            String heal = gamepad ? "D-pad left to heal" : "Press 1 to heal";
+            String heal = "Press " + (gamepad ? pad.label(Action.HEAL) : "1") + " to heal";
             if (run.healthPotions == 0) heal = "No health potions";
             text(body, "LOW HP     " + heal, 141, 92, CREAM);
         }
@@ -439,9 +518,9 @@ final class GroveHud implements Disposable {
         int x = width / 2 - 360, y = height - 68;
         panel(x, y, 720, 56);
         if (run.mode == Mode.REST) {
-            key(gamepad ? "A" : "F", x + 34, y + 28, 28);
+            key(gamepad ? pad.label(Action.TRADE) : "F", x + 34, y + 28, gamepad ? 44 : 28);
             text(body, "Trade", x + 80, y + 28, GOLD);
-            key(gamepad ? "D-pad Up" : "Enter", x + 277, y + 28, 76);
+            key(gamepad ? pad.label(Action.NEXT_WAVE) : "Enter", x + 277, y + 28, 76);
             text(body, "Start wave early", x + 380, y + 28, MINT);
         }
         for (Ability spell : SPELLS) {
@@ -450,8 +529,8 @@ final class GroveHud implements Disposable {
             float cooldown = run.cooldown(spell);
             int mana = run.cost(spell);
             boolean low = run.mana < mana;
-            String shortcut = gamepad ? PAD_SPELLS[spell.ordinal()] : spell.key;
-            key(shortcut, left + 22, y + 25, gamepad ? 34 : spell == Ability.DASH ? 44 : 28);
+            String shortcut = gamepad ? pad.label(PAD_SPELLS[spell.ordinal()]) : spell.key;
+            key(shortcut, left + 22, y + 25, gamepad || spell == Ability.DASH ? 44 : 28);
             boolean mastered = run.has(MASTERY[spell.ordinal()]);
             boolean channeling = spell == Ability.BEAM && run.channelTime > 0;
             String label = spell == Ability.BEAM && mastered ? "Sunray" : spell.label;
@@ -466,25 +545,16 @@ final class GroveHud implements Disposable {
             rect(left + 6, y + 45, Math.round(90 * MathUtils.clamp(ratio, 0, 1)), 3, channeling ? VIOLET : low ? RED : MINT);
         }
         rect(x + 449, y + 11, 1, 34, EDGE);
-        key(gamepad ? "B" : "Space", x + 488, y + 28, gamepad ? 28 : 54);
+        key(gamepad ? pad.label(Action.JUMP) : "Space", x + 488, y + 28, 54);
         text(body, "Jump", x + 540, y + 28, run.has(Upgrade.LEAP) ? VIOLET : CREAM);
         rect(x + 567, y + 11, 1, 34, EDGE);
-        potion(x + 589, y + 28, "1", Icon.HEALTH, run.healthPotions);
-        potion(x + 657, y + 28, "2", Icon.MANA, run.manaPotions);
+        potion(x + 589, y + 28, gamepad ? pad.label(Action.HEAL) : "1", Icon.HEALTH, run.healthPotions);
+        potion(x + 657, y + 28, gamepad ? pad.label(Action.MANA) : "2", Icon.MANA, run.manaPotions);
     }
 
     private void potion(int x, int y, String shortcut, Icon icon, int count) {
-        if (gamepad) {
-            // Highlight the side of the D-pad that drinks this potion.
-            rect(x - 4, y - 11, 8, 22, INK);
-            rect(x - 11, y - 4, 22, 8, INK);
-            rect(x - 3, y - 10, 6, 20, EDGE);
-            rect(x - 10, y - 3, 20, 6, EDGE);
-            rect(icon == Icon.HEALTH ? x - 10 : x + 3, y - 3, 7, 6, GOLD);
-        } else {
-            key(shortcut, x, y, 22);
-        }
-        icon(icon, x + 24, y);
+        key(shortcut, x, y, gamepad ? 36 : 22);
+        icon(icon, x + 26, y);
         text(body, String.valueOf(count), x + 44, y, count == RunState.POTION_LIMIT ? MINT : count > 0 ? CREAM : DIM);
     }
 
@@ -579,7 +649,9 @@ final class GroveHud implements Disposable {
                 rect(x + 236 - (upgrade.maxLevel - j) * spacing, labelY - 4, spacing - 3, 8, j < level ? MINT : INK);
             }
         }
-        text(body, upgrade.describe(level), x + CARD_WIDTH / 2, y + h / 2 + 3, CREAM);
+        String description = upgrade == Upgrade.CHANNEL && gamepad
+                ? "Hold " + pad.label(Action.BEAM) + " to steer, 35 MP/s" : upgrade.describe(level);
+        text(body, description, x + CARD_WIDTH / 2, y + h / 2 + 3, CREAM);
         String price = sentinel ? "1 sigil" : run.price(upgrade) + " gold";
         if (maxed) price = unique ? "Owned" : "Fully upgraded";
         if (maxed && camp) price = equipped ? "Equipped" : "Equip";
@@ -621,25 +693,27 @@ final class GroveHud implements Disposable {
         banner("Paused", x, y - 162);
         hint(x - 265, y - 82, gamepad ? "L stick" : "WASD", gamepad ? "Move" : "Move or use arrows");
         hint(x - 265, y - 42, gamepad ? "R stick" : "LMB", gamepad ? "Aim" : "Walk to cursor");
-        hint(x - 265, y - 2, gamepad ? "ZR / Y" : "Q / RMB", "Hold to fire");
-        hint(x - 265, y + 38, gamepad ? "ZL / X" : "Shift", "Dash along movement");
-        hint(x - 265, y + 78, gamepad ? "B" : "Space", "Jump to dodge");
-        hint(x + 12, y - 82, gamepad ? "L" : "E", "Slam and stun");
-        hint(x + 12, y - 42, "R", run.has(Upgrade.CHANNEL) ? "Stand still, hold and aim" : "Piercing beam");
-        hint(x + 12, y - 2, gamepad ? "D-pad L/R" : "1 / 2", "Health / mana potion");
-        hint(x + 12, y + 38, gamepad ? "-" : "B", "Buy supplies anywhere");
-        hint(x + 12, y + 78, gamepad ? "D-pad Dn" : "M", muted ? "Unmute sound" : "Mute sound");
-        hint(x - 265, y + 118, gamepad ? "A" : "F", "Trade at a landmark");
-        hint(x + 12, y + 118, gamepad ? "D-pad Up" : "Enter", run.tutorial ? "Start wave 1" : "End break early");
+        hint(x - 265, y - 2, gamepad ? pad.labels(Action.STRIKE, Action.STRIKE_ALT) : "Q / RMB", "Hold to fire");
+        hint(x - 265, y + 38, gamepad ? pad.labels(Action.DASH, Action.DASH_ALT) : "Shift", "Dash along movement");
+        hint(x - 265, y + 78, gamepad ? pad.label(Action.JUMP) : "Space", "Jump to dodge");
+        hint(x + 12, y - 82, gamepad ? pad.label(Action.SLAM) : "E", "Slam and stun");
+        hint(x + 12, y - 42, gamepad ? pad.label(Action.BEAM) : "R", run.has(Upgrade.CHANNEL) ? "Stand still, hold and aim" : "Piercing beam");
+        hint(x + 12, y - 2, gamepad ? pad.labels(Action.HEAL, Action.MANA) : "1 / 2", "Health / mana potion");
+        hint(x + 12, y + 38, gamepad ? pad.label(Action.SUPPLIES) : "B", "Buy supplies anywhere");
+        hint(x + 12, y + 78, gamepad ? pad.label(Action.MUTE) : "M", muted ? "Unmute sound" : "Mute sound");
+        hint(x - 265, y + 118, gamepad ? pad.label(Action.TRADE) : "F", "Trade at a landmark");
+        String advance = run.tutorial ? "D-Up" : pad.label(Action.NEXT_WAVE);
+        hint(x + 12, y + 118, gamepad ? advance : "Enter", run.tutorial ? "Start wave 1" : "End break early");
         String tip = run.bossHealth > 0 ? run.stage().hint : "Autosaves at wave start and during breaks";
         if (run.tutorial) tip = "Watch the potion count and mana cost of each spell.";
         text(body, run.noticeTime > 0 ? run.notice : tip, x, y + 151, GOLD);
-        text(heading, gamepad ? "+    Resume" : "Esc    Resume", x - 116, y + 181, MINT);
-        text(heading, gamepad ? "-    Main menu" : "H    Main menu", x + 116, y + 181, CREAM);
+        text(heading, gamepad ? "+    Resume" : "Esc    Resume", x - 183, y + 181, MINT);
+        mappingShortcut(x, y + 181);
+        text(heading, gamepad ? "-    Main menu" : "H    Main menu", x + 183, y + 181, CREAM);
     }
 
     private void hint(int x, int y, String shortcut, String description) {
-        key(shortcut, x + 35, y, 70);
+        key(shortcut, x + 35, y, 78);
         body.setColor(CREAM);
         body.draw(batch, description, x + 86, height - y + body.getCapHeight() / 2);
     }

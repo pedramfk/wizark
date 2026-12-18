@@ -1,12 +1,16 @@
 package se.pedramfk.games.wizark;
 
+import com.badlogic.gdx.Preferences;
 import com.badlogic.gdx.controllers.Controller;
 import com.badlogic.gdx.controllers.ControllerMapping;
 import org.junit.Test;
 
 import java.lang.reflect.Proxy;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.junit.Assert.*;
+import static se.pedramfk.games.wizark.Gamepad.Action.*;
 import static se.pedramfk.games.wizark.Gamepad.Button.*;
 
 public class GamepadTest {
@@ -54,18 +58,18 @@ public class GamepadTest {
         axes[4] = axes[5] = 1;
         pad.read(usb, false, false);
         assertTrue(pad.pressed(DASH));
-        assertTrue(pad.down(FIRE));
+        assertTrue(pad.down(STRIKE));
         pad.read(usb, false, false);
         assertFalse(pad.pressed(DASH));
-        assertTrue(pad.down(FIRE));
+        assertTrue(pad.down(STRIKE));
 
         axes[4] = axes[5] = 0;
         pad.read(usb, false, false);
-        assertFalse(pad.down(FIRE));
+        assertFalse(pad.down(STRIKE));
         buttons[mapping.buttonX] = buttons[mapping.buttonY] = true;
         pad.read(usb, false, false);
-        assertTrue(pad.pressed(DASH));
-        assertTrue(pad.down(FIRE));
+        assertTrue(pad.pressed(DASH_ALT));
+        assertTrue(pad.down(STRIKE_ALT));
     }
 
     @Test public void heldMovementDoesNotChangeShopSelectionAndHoldingAOnlyBuysOnce() {
@@ -101,11 +105,58 @@ public class GamepadTest {
         assertTrue(pad.pressed(PLUS));
         pad.read(null, false, false);
         assertTrue(pad.disconnected);
-        assertFalse(pad.down(FIRE));
+        assertFalse(pad.down(STRIKE));
         assertFalse(pad.active);
         pad.read(null, false, false);
         assertFalse(pad.disconnected);
         pad.read(usb, false, false);
         assertTrue(pad.pressed(PLUS));
+    }
+
+    @Test public void unusedNavigationPressesStayFixedWhenGameplayButtonsSwap() {
+        pad.bind(BEAM, A);
+        assertEquals("A", pad.label(BEAM));
+        assertEquals("R", pad.label(TRADE));
+
+        pad.read(usb, false, false);
+        buttons[mapping.buttonA] = true;
+        pad.read(usb, false, false);
+        assertEquals(A, pad.newlyPressedButton());
+        assertTrue(pad.pressed(BEAM));
+        assertTrue(pad.pressed(A));
+        assertFalse(pad.down(TRADE));
+        pad.read(usb, false, false);
+        assertNull(pad.newlyPressedButton());
+        assertFalse(pad.pressed(BEAM));
+        assertTrue(pad.down(BEAM));
+    }
+
+    @Test public void mappingsSurviveReloadAndResetDefaults() {
+        Map<String, String> saved = new HashMap<>();
+        Preferences preferences = (Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
+                new Class<?>[]{Preferences.class}, (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "getString": return saved.getOrDefault(args[0], (String) args[1]);
+                        case "putString": saved.put((String) args[0], (String) args[1]); return proxy;
+                        case "flush": return null;
+                        default: throw new AssertionError(method);
+                    }
+                });
+        pad.loadBindings(preferences);
+        pad.bind(JUMP, ZL);
+
+        Gamepad reloaded = new Gamepad();
+        reloaded.loadBindings(preferences);
+        axes[4] = 1;
+        reloaded.read(usb, false, false);
+        assertTrue(reloaded.pressed(JUMP));
+        assertFalse(reloaded.down(DASH));
+        assertEquals("B", reloaded.label(DASH));
+
+        reloaded.resetBindings();
+        Gamepad reset = new Gamepad();
+        reset.loadBindings(preferences);
+        assertEquals("B", reset.label(JUMP));
+        assertEquals("ZL", reset.label(DASH));
     }
 }
