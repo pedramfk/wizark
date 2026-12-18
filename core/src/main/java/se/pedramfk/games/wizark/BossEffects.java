@@ -45,10 +45,12 @@ final class BossEffects {
             batch.setColor(CRIMSON);
             circle(batch, ring, source, radius);
             circle(batch, ring, source, radius * attacks.drainTime / EnemyAttacks.DRAIN_TIME);
-            float distance = source.dst(battle.hero);
-            if (distance <= radius) {
-                batch.draw(pixel, source.x, source.y + 14, 0, 2, distance, 4, 1, 1,
-                        MathUtils.atan2Deg360(battle.hero.y - source.y, battle.hero.x - source.x));
+            for (Fighter fighter : battle.fighters) {
+                float distance = source.dst(fighter.pos);
+                if (fighter.alive() && distance <= radius) {
+                    batch.draw(pixel, source.x, source.y + 14, 0, 2, distance, 4, 1, 1,
+                            MathUtils.atan2Deg360(fighter.pos.y - source.y, fighter.pos.x - source.x));
+                }
             }
         }
         for (Turret turret : attacks.turrets) {

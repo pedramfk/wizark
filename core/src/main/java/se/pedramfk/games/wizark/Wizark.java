@@ -18,6 +18,7 @@ import com.badlogic.gdx.maps.tiled.TmxMapLoader;
 import com.badlogic.gdx.maps.tiled.objects.TiledMapTileMapObject;
 import com.badlogic.gdx.maps.tiled.renderers.OrthogonalTiledMapRenderer;
 import com.badlogic.gdx.math.MathUtils;
+import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.ScreenUtils;
 
 import se.pedramfk.games.wizark.Gamepad.Action;
@@ -38,6 +39,8 @@ import java.util.List;
 
 public class Wizark extends ApplicationAdapter {
 
+    private enum GameType { SOLO, TUTORIAL, COOP, VERSUS }
+
     private static final String MAP_PATH = "tiles/maps/level-1.tmx";
     private static final String TUTORIAL_PATH = "tiles/maps/tutorial-1.tmx";
 
@@ -45,7 +48,8 @@ public class Wizark extends ApplicationAdapter {
     private OrthographicCamera camera;
     private TiledMap map;
     private OrthogonalTiledMapRenderer mapRenderer;
-    private Player player;
+    private Player[] players = new Player[0];
+    private final SharedView sharedView = new SharedView();
     private CollisionMap collisions;
     private GrovePaths paths;
     private GroveTreasure treasure;
@@ -59,7 +63,8 @@ public class Wizark extends ApplicationAdapter {
     private GroveSave save;
     private boolean mappingOpen, capturingButton;
     private int selectedBinding;
-    private final Gamepad pad = new Gamepad();
+    private final LocalControls controls = new LocalControls();
+    private Gamepad pad = controls.menu;
     private final List<TiledMapTileMapObject> landmarks = new ArrayList<TiledMapTileMapObject>();
 
     @Override
@@ -72,17 +77,23 @@ public class Wizark extends ApplicationAdapter {
         sound = new GroveSound();
         renderer = new GroveRenderer(batch, art);
         save = new GroveSave(Gdx.app.getPreferences("wizark"));
-        pad.loadBindings(Gdx.app.getPreferences("wizark-controller"));
+        controls.layout.loadBindings(Gdx.app.getPreferences("wizark-controller"));
         title();
     }
 
     private void title() {
-        loadWorld(MAP_PATH, null);
-        GroveSave.Checkpoint checkpoint = save.read();
+        loadWorld(GameType.SOLO, null);
+        GroveSave.Checkpoint checkpoint = save.read(false);
         battle.run.savedWave = checkpoint == null ? 0 : checkpoint.run.wave;
+        checkpoint = save.read(true);
+        battle.run.savedCoopWave = checkpoint == null ? 0 : checkpoint.run.wave;
     }
 
-    private void loadWorld(String path, GroveSave.Checkpoint saved) {
+    private void loadWorld(GameType type, GroveSave.Checkpoint saved) {
+        boolean versus = type == GameType.VERSUS;
+        boolean local = type == GameType.COOP || versus;
+        if (local) controls.startLocalPlay();
+        String path = versus || type == GameType.TUTORIAL ? TUTORIAL_PATH : MAP_PATH;
         disposeWorld();
         landmarks.clear();
         pad.selectedUpgrade = 0;
@@ -95,20 +106,26 @@ public class Wizark extends ApplicationAdapter {
         int height = map.getProperties().get("height", Integer.class) * map.getProperties().get("tileheight", Integer.class);
         collisions = new CollisionMap(map, width, height);
         treasure = new GroveTreasure(map);
-        if (saved != null) {
-            treasure.restore(saved.props);
-            collisions.refreshProps();
-        }
+        if (saved != null) treasure.restore(saved.props);
+        if (versus) treasure.prepareDuel();
+        if (saved != null || versus) collisions.refreshProps();
         paths = new GrovePaths(collisions);
-        player = new Player(map, collisions);
         RunState run = saved == null ? new RunState() : saved.run;
-        if (saved != null) {
-            player.restorePosition(saved.position);
-            player.equip(run.robe, run.staff);
-        }
+        RunState partner = local ? (saved == null ? RunState.partner() : saved.partner) : null;
+        players = new Player[local ? 2 : 1];
+        players[0] = new Player(map, collisions, run.robe, run.staff);
+        if (local) players[1] = new Player(map, collisions, partner.robe, partner.staff);
         hud = new GroveHud(art, shops, collisions);
-        battle = new Battle(collisions, paths, sound, player.getX(), player.getY(), run);
+        battle = new Battle(collisions, paths, sound, players[0].getX(), players[0].getY(), run, partner, versus);
         battle.treasure = treasure;
+        if (saved != null) {
+            players[0].restorePosition(saved.position);
+            if (local) players[1].restorePosition(saved.partnerPosition);
+            syncPositions();
+        } else if (local) {
+            positionPair();
+        }
+        sharedView.zoom = 1;
         MapLayer markers = map.getLayers().get("Gameplay markers");
         if (markers != null) {
             for (MapObject object : markers.getObjects()) {
@@ -118,12 +135,56 @@ public class Wizark extends ApplicationAdapter {
         resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
     }
 
+    private void syncPositions() {
+        for (Fighter fighter : battle.fighters) {
+            Player sprite = players[fighter.index];
+            fighter.pos.set(sprite.getX(), sprite.getY());
+            fighter.paths.target(fighter.pos);
+        }
+    }
+
+    private void positionPair() {
+        Vector2 center = new Vector2(players[0].getX(), players[0].getY());
+        paths.target(center);
+        // Prefer a horizontal start, then rotate around blocked banks or props.
+        Vector2 left = new Vector2(), right = new Vector2(), offset = new Vector2();
+        for (int distance = battle.versus ? 152 : 32; distance >= 16; distance -= 8) {
+            offset.set(distance, 0);
+            for (int i = 0; i < 12; i++, offset.rotateDeg(15)) {
+                left.set(center).sub(offset);
+                right.set(center).add(offset);
+                if (!paths.reachable(left.x, left.y) || !paths.reachable(right.x, right.y)) continue;
+                players[0].restorePosition(left);
+                players[1].restorePosition(right);
+                players[0].face(right);
+                players[1].face(left);
+                syncPositions();
+                return;
+            }
+        }
+        syncPositions();
+    }
+
+    private void frameCamera(float dt) {
+        if (!battle.multiplayer()) {
+            players[0].updateCamera(camera);
+            return;
+        }
+        sharedView.frame(battle.fighters[0].pos, battle.fighters[1].pos, camera.viewportWidth, camera.viewportHeight,
+                collisions.width, collisions.height, dt);
+        camera.zoom = sharedView.zoom;
+        camera.position.set(sharedView.x, sharedView.y, 0);
+        camera.update();
+    }
+
     @Override
     public void render() {
         float delta = Math.min(Gdx.graphics.getDeltaTime(), 0.05f);
         update(delta);
-        sound.channel(battle.run.mode == Mode.PLAYING && battle.run.channelTime > 0);
-        player.updateCamera(camera);
+        boolean channeling = false;
+        for (Fighter fighter : battle.fighters) channeling |= fighter.run.channelTime > 0;
+        sound.channel(battle.run.mode == Mode.PLAYING && channeling);
+        frameCamera(delta);
         // Keep shake out of mouse unprojection, depth sorting and screen-space menus.
         if (battle.run.mode == Mode.PLAYING && battle.shake > 0) {
             camera.position.add(MathUtils.random(-battle.shake, battle.shake), MathUtils.random(-battle.shake, battle.shake), 0);
@@ -134,14 +195,22 @@ public class Wizark extends ApplicationAdapter {
         batch.setColor(battle.run.stage().light);
         mapRenderer.render();
         batch.setColor(Color.WHITE);
-        renderer.draw(battle, player, landmarks, camera, pad, shops);
+        renderer.draw(battle, players, landmarks, camera, controls, shops);
         if (mappingOpen) hud.drawMappings(batch, pad, selectedBinding, capturingButton);
-        else hud.draw(batch, battle.run, sound.muted, pad, battle.hero, treasure);
+        else hud.draw(batch, battle, sound.muted, controls, camera);
     }
 
     private void update(float dt) {
         RunState run = battle.run;
-        pad.poll(run.mode == Mode.SHOP ? run.shop.stock.length : 0);
+        int choices = run.mode == Mode.SHOP ? battle.fighters[battle.shopper].run.shop.stock.length : 0;
+        controls.poll(battle.multiplayer(), choices);
+        pad = controls.menu;
+        if (controls.disconnected && (run.mode == Mode.PLAYING || run.mode == Mode.REST || run.mode == Mode.SHOP)) {
+            if (run.mode == Mode.SHOP) battle.closeShop();
+            pause();
+            run.notice("Controller disconnected. Reconnect or use the keyboard.");
+            return;
+        }
         if (mappingOpen) {
             updateMappings();
             return;
@@ -153,24 +222,21 @@ public class Wizark extends ApplicationAdapter {
             selectedBinding = 0;
             return;
         }
-        if (pad.disconnected && (run.mode == Mode.PLAYING || run.mode == Mode.REST)) {
-            pause();
-            return;
-        }
         boolean playing = run.mode == Mode.PLAYING || run.mode == Mode.REST;
-        if (pressed(Keys.M) || (playing && pad.pressed(Action.MUTE))) sound.muted = !sound.muted;
+        if (pressed(Keys.M) || (playing && anyPressed(Action.MUTE))) sound.muted = !sound.muted;
         boolean confirm = pressed(Keys.ENTER) || pad.pressed(Button.A);
-        boolean pausePressed = pressed(Keys.ESCAPE) || (playing ? pad.pressed(Action.PAUSE) : pad.pressed(Button.PLUS));
+        boolean pausePressed = pressed(Keys.ESCAPE) || (playing ? anyPressed(Action.PAUSE) : pad.pressed(Button.PLUS));
         boolean menu = pressed(Keys.H) || pad.pressed(Button.MINUS);
-        boolean skip = pressed(Keys.ENTER) || (playing ? pad.pressed(Action.NEXT_WAVE) : pad.pressed(Button.UP));
-        if (run.tutorial && skip) {
-            loadWorld(MAP_PATH, null);
+        boolean skip = pressed(Keys.ENTER) || (playing ? anyPressed(Action.NEXT_WAVE) : pad.pressed(Button.UP));
+        if (playing && run.tutorial && skip) {
+            loadWorld(GameType.SOLO, null);
             beginWave();
             return;
         }
         switch (run.mode) {
             case WON:
                 if (menu) title();
+                else if (confirm && battle.versus) loadWorld(GameType.VERSUS, null);
                 else if (confirm) {
                     run.mode = Mode.REST;
                     battle.celebration = 2;
@@ -187,6 +253,9 @@ public class Wizark extends ApplicationAdapter {
                 if (menu) title();
                 else if (pausePressed || confirm || pad.pressed(Button.B)) run.mode = beforePause;
                 return;
+            case LOCAL:
+                localMenu(confirm);
+                return;
             case READY:
                 run.noticeTime = Math.max(0, run.noticeTime - dt);
                 if (pausePressed) pause();
@@ -201,49 +270,111 @@ public class Wizark extends ApplicationAdapter {
                 if (run.mode == Mode.REST && skip) {
                     nextStage();
                     return;
-                } else if (!run.tutorial && (pressed(Keys.B) || pad.pressed(Action.SUPPLIES))) {
-                    openShop(Shop.SUPPLIES);
-                    return;
-                } else if (!run.tutorial && (pressed(Keys.F) || pad.pressed(Action.TRADE))) {
-                    LandmarkShops.Site site = shops.nearest(battle.hero);
-                    if (site != null) {
-                        openShop(site.shop);
-                        return;
-                    }
-                    run.notice("Move closer to a marked shop");
                 }
+                if (!battle.versus && !run.tutorial && trade()) return;
         }
-        boolean holdBeam = Gdx.input.isKeyPressed(Keys.R) || pad.down(Action.BEAM);
-        player.channel(run.channelTime > 0 && holdBeam, battle.rayDirection);
-        player.update(dt, camera, pad.active ? pad.move : null, pad.aim, run.speedMultiplier());
-        battle.moveHero(player.getX(), player.getY(), player.dashing(), player.getAim(), holdBeam);
-        boolean heal = pressed(Keys.NUM_1) || pad.pressed(Action.HEAL);
-        boolean restore = pressed(Keys.NUM_2) || pad.pressed(Action.MANA);
+        if (battle.countdown > 0) {
+            battle.update(dt);
+            return;
+        }
+        // Unproject the mouse through the same shared view as the last frame, without shake.
+        frameCamera(0);
+        boolean drank = false;
+        for (Fighter fighter : battle.fighters) {
+            if (fighter.alive()) drank |= updatePlayer(fighter, dt);
+        }
+        if (battle.multiplayer()) separatePlayers(dt);
+        boolean collected = !battle.versus && treasure.update(battle, sound);
+        if (run.intermission) {
+            battle.rest(dt);
+            if (run.restTime <= 0) nextStage();
+            else if (drank || collected) save.write(battle);
+        } else {
+            battle.update(dt);
+            for (Fighter fighter : battle.fighters) {
+                if (!fighter.alive() || run.intermission) players[fighter.index].stop();
+            }
+            if (run.intermission) save.write(battle);
+        }
+    }
+
+    private void separatePlayers(float dt) {
+        Fighter a = battle.fighters[0], b = battle.fighters[1];
+        if (!a.alive() || !b.alive() || a.dodging || b.dodging) return;
+        // A gentle push keeps idle sprites distinct without blocking narrow paths.
+        float distance = a.pos.dst(b.pos);
+        if (distance >= 24) return;
+        Vector2 push = distance == 0 ? new Vector2(1, 0) : b.pos.cpy().sub(a.pos).nor();
+        push.scl(Math.min((24 - distance) * 0.5f, 60 * dt));
+        if (!players[1].casting()) collisions.move(b.pos, push);
+        if (!players[0].casting()) collisions.move(a.pos, push.scl(-1));
+        players[0].restorePosition(a.pos);
+        players[1].restorePosition(b.pos);
+    }
+
+    private boolean anyPressed(Action action) {
+        for (Fighter fighter : battle.fighters) {
+            if (controls.pad(fighter.index).pressed(action)) return true;
+        }
+        return false;
+    }
+
+    private boolean trade() {
+        for (Fighter fighter : battle.fighters) {
+            if (!fighter.alive()) continue;
+            Shop shop;
+            if (controls.pressed(fighter.index, Action.SUPPLIES)) shop = Shop.SUPPLIES;
+            else if (controls.pressed(fighter.index, Action.TRADE)) {
+                LandmarkShops.Site site = shops.nearest(fighter.pos);
+                if (site == null) {
+                    fighter.run.notice("Move closer to a marked shop");
+                    continue;
+                }
+                shop = site.shop;
+            } else continue;
+            controls.pad(fighter.index).selectedUpgrade = 0;
+            battle.openShop(fighter, shop);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean updatePlayer(Fighter fighter, float dt) {
+        int i = fighter.index;
+        Player player = players[i];
+        RunState run = fighter.run;
+        Gamepad device = controls.pad(i);
+        boolean holdBeam = controls.down(i, Action.BEAM);
+        player.channel(run.channelTime > 0 && holdBeam, fighter.rayDirection);
+        Vector2 movement = device.active ? device.move : null;
+        Vector2 aim = device.aim;
+        if (i == 1 && !device.connected()) {
+            controls.arrowKeys(battle, fighter);
+            movement = controls.arrows;
+            aim = controls.autoAim;
+        }
+        player.update(dt, camera, movement, aim, run.speedMultiplier(), !battle.multiplayer());
+        fighter.moveHero(player.getX(), player.getY(), player.dashing(), player.getAim(), holdBeam);
+        boolean heal = controls.pressed(i, Action.HEAL);
+        boolean restore = controls.pressed(i, Action.MANA);
         boolean drank = (heal || restore) && run.drink(heal);
         if (drank) {
             sound.play(Cue.POTION);
             if (run.tutorial && run.lesson == 6 && !heal) run.lesson++;
         }
         if (!player.casting() && !player.jumping()) {
-            if (pressed(Keys.SPACE) || pad.pressed(Action.JUMP)) {
+            if (controls.pressed(i, Action.JUMP)) {
                 player.jump(run.has(Upgrade.LEAP));
                 if (run.tutorial && run.lesson == 5) run.lesson++;
                 sound.play(Cue.JUMP);
             } else {
-                Ability spell = requestedSpell();
+                Ability spell = controls.requestedSpell(i);
                 if (spell != null && (!run.intermission || spell == Ability.DASH)
-                        && battle.cast(spell, player.getAim())) player.cast(spell);
+                        && fighter.cast(spell, player.getAim())) player.cast(spell);
             }
         }
-        boolean collected = treasure.update(battle, sound);
-        if (run.intermission) {
-            battle.rest(dt);
-            if (run.restTime <= 0) nextStage();
-            else if (drank || collected) save.write(battle);
-        } else {
-            battle.update(dt, player.evading());
-            if (run.intermission) save.write(battle);
-        }
+        fighter.dodging = player.evading();
+        return drank;
     }
 
     private boolean clickedMappings(Mode mode) {
@@ -259,7 +390,7 @@ public class Wizark extends ApplicationAdapter {
             }
             Button chosen = pad.newlyPressedButton();
             if (chosen != null) {
-                pad.bind(Gamepad.ACTIONS[selectedBinding], chosen);
+                controls.layout.bind(Gamepad.ACTIONS[selectedBinding], chosen);
                 capturingButton = false;
             }
             return;
@@ -269,7 +400,7 @@ public class Wizark extends ApplicationAdapter {
             mappingOpen = false;
         } else if (pressed(Keys.FORWARD_DEL) || pressed(Keys.BACKSPACE)
                 || pad.pressed(Button.Y) || clicked == Gamepad.ACTIONS.length) {
-            pad.resetBindings();
+            controls.layout.resetBindings();
         } else if (clicked >= 0) {
             selectedBinding = clicked;
             capturingButton = true;
@@ -289,18 +420,38 @@ public class Wizark extends ApplicationAdapter {
 
     private void startMenu(boolean confirm) {
         int clicked = Gdx.input.isButtonJustPressed(Buttons.LEFT) ? hud.hoveredStart() : -1;
-        if (pressed(Keys.T) || pad.pressed(Button.Y) || pad.pressed(Button.ZR) || clicked == 1) {
-            loadWorld(TUTORIAL_PATH, null);
+        if (pressed(Keys.NUM_2) || pad.pressed(Button.L) || clicked == 3) {
+            battle.run.mode = Mode.LOCAL;
+            battle.run.noticeTime = 0;
+        } else if (pressed(Keys.T) || pad.pressed(Button.Y) || pad.pressed(Button.ZR) || clicked == 1) {
+            loadWorld(GameType.TUTORIAL, null);
             battle.startTutorial();
         } else if (pressed(Keys.L) || pad.pressed(Button.X) || pad.pressed(Button.ZL) || clicked == 2) {
-            GroveSave.Checkpoint saved = save.read();
+            GroveSave.Checkpoint saved = save.read(false);
             if (saved == null) {
                 battle.run.notice("No saved run available");
                 return;
             }
-            loadWorld(MAP_PATH, saved);
+            loadWorld(GameType.SOLO, saved);
             if (!battle.run.intermission) battle.startWave();
         } else if (confirm || clicked == 0) {
+            beginWave();
+        }
+    }
+
+    private void localMenu(boolean confirm) {
+        int clicked = Gdx.input.isButtonJustPressed(Buttons.LEFT) ? hud.hoveredStart() : -1;
+        if (pressed(Keys.ESCAPE) || pad.pressed(Button.B) || clicked == 3) {
+            battle.run.mode = Mode.READY;
+        } else if (pressed(Keys.V) || pad.pressed(Button.Y) || clicked == 1) {
+            loadWorld(GameType.VERSUS, null);
+        } else if (pressed(Keys.L) || pad.pressed(Button.X) || clicked == 2) {
+            GroveSave.Checkpoint saved = save.read(true);
+            if (saved == null) return;
+            loadWorld(GameType.COOP, saved);
+            if (!battle.run.intermission) battle.startWave();
+        } else if (confirm || clicked == 0) {
+            loadWorld(GameType.COOP, null);
             beginWave();
         }
     }
@@ -312,24 +463,11 @@ public class Wizark extends ApplicationAdapter {
 
     private void nextStage() {
         int location = battle.run.nextStage().location;
-        player.relocate(map, location == 1 ? "spawn" : "stage-" + location);
-        battle.hero.set(player.getX(), player.getY());
+        for (Player player : players) player.relocate(map, location == 1 ? "spawn" : "stage-" + location);
+        if (battle.multiplayer()) positionPair();
+        else syncPositions();
+        sharedView.zoom = 1;
         beginWave();
-    }
-
-    private void openShop(Shop shop) {
-        pad.selectedUpgrade = 0;
-        battle.run.openShop(shop);
-    }
-
-    private Ability requestedSpell() {
-        if (pressed(Keys.SHIFT_LEFT) || pressed(Keys.SHIFT_RIGHT)
-                || pad.pressed(Action.DASH) || pad.pressed(Action.DASH_ALT)) return Ability.DASH;
-        if (pressed(Keys.E) || pad.pressed(Action.SLAM)) return Ability.SLAM;
-        if (pressed(Keys.R) || pad.pressed(Action.BEAM)) return Ability.BEAM;
-        if (Gdx.input.isButtonPressed(Buttons.RIGHT) || Gdx.input.isKeyPressed(Keys.Q) || pad.down(Action.STRIKE)
-                || pad.down(Action.STRIKE_ALT)) return Ability.BOLT;
-        return null;
     }
 
     private static boolean pressed(int key) {
@@ -337,23 +475,25 @@ public class Wizark extends ApplicationAdapter {
     }
 
     private void shop(float dt) {
-        RunState run = battle.run;
+        RunState run = battle.fighters[battle.shopper].run;
+        Gamepad pad = controls.pad(battle.shopper);
+        boolean keyboard = !battle.multiplayer() || !pad.connected();
         run.noticeTime = Math.max(0, run.noticeTime - dt);
-        if (pressed(Keys.ENTER) || pressed(Keys.ESCAPE) || pressed(Keys.B)
+        if (pressed(Keys.ESCAPE) || (keyboard && (pressed(Keys.ENTER) || pressed(battle.shopper == 0 ? Keys.B : Keys.P)))
                 || pad.pressed(Button.B) || pad.pressed(Button.MINUS) || pad.pressed(Button.PLUS)) {
-            run.closeShop();
+            battle.closeShop();
             return;
         }
-        int choice = Gdx.input.isButtonJustPressed(Buttons.LEFT) ? hud.hoveredUpgrade() : -1;
+        int choice = keyboard && Gdx.input.isButtonJustPressed(Buttons.LEFT) ? hud.hoveredUpgrade() : -1;
         if (pad.pressed(Button.A)) choice = pad.selectedUpgrade;
         for (int i = 0; i < run.shop.stock.length; i++) {
-            if (pressed(Keys.NUM_1 + i)) choice = i;
+            if (keyboard && pressed(Keys.NUM_1 + i)) choice = i;
         }
         if (choice < 0 || choice >= run.shop.stock.length) return;
         Upgrade upgrade = run.shop.stock[choice];
         if (run.buy(upgrade)) {
             sound.play(Cue.BUY);
-            if (run.shop == Shop.CAMP) player.equip(run.robe, run.staff);
+            if (run.shop == Shop.CAMP) players[battle.shopper].equip(run.robe, run.staff);
             run.notice(upgrade.label + (upgrade.maxLevel == 1 ? " equipped!" : " upgraded to " + run.level(upgrade)));
             if (run.intermission) save.write(battle);
         } else if (run.equipped(upgrade)) {
@@ -407,9 +547,7 @@ public class Wizark extends ApplicationAdapter {
             float scale = Math.min(width / 736f, height / 520f);
             camera.viewportWidth = width / scale;
             camera.viewportHeight = height / scale;
-            if (player != null) {
-                player.updateCamera(camera);
-            }
+            if (battle != null) frameCamera(0);
         }
     }
 
@@ -427,7 +565,7 @@ public class Wizark extends ApplicationAdapter {
         if (hud != null) hud.dispose();
         if (mapRenderer != null) mapRenderer.dispose();
         if (map != null) map.dispose();
-        if (player != null) player.dispose();
+        for (Player player : players) player.dispose();
     }
 
 }

@@ -2,6 +2,7 @@ package se.pedramfk.games.wizark;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
@@ -110,8 +111,9 @@ final class GroveHud implements Disposable {
         height = Math.round(h / scale);
     }
 
-    void draw(SpriteBatch batch, RunState run, boolean muted, Gamepad pad,
-              Vector2 hero, GroveTreasure treasure) {
+    void draw(SpriteBatch batch, Battle battle, boolean muted, LocalControls controls, OrthographicCamera camera) {
+        RunState run = battle.run;
+        Gamepad pad = run.mode == Mode.SHOP ? controls.pad(battle.shopper) : controls.menu;
         layout();
         clock += Gdx.graphics.getDeltaTime();
         this.batch = batch;
@@ -120,21 +122,33 @@ final class GroveHud implements Disposable {
         batch.setProjectionMatrix(projection.setToOrtho2D(0, 0, width, height));
         batch.begin();
         if (run.mode == Mode.PLAYING || run.mode == Mode.REST) {
-            status(run, muted);
-            if (run.mode == Mode.REST) drawMap(run, hero, treasure);
-            if (run.tutorial) lesson(run);
-            hotbar(run);
+            if (battle.multiplayer()) {
+                multiplayer(battle, controls, camera);
+            } else {
+                status(run, muted);
+                if (run.tutorial) lesson(run);
+                hotbar(run);
+            }
+            if (run.mode == Mode.REST) drawMap(battle, camera);
         } else {
             rect(0, 0, width, height, VEIL);
             switch (run.mode) {
                 case READY: welcome(run); break;
+                case LOCAL: localMenu(run, controls); break;
                 case SHOP:
-                    stockCount = run.shop.stock.length;
-                    shop(run, gamepad ? pad.selectedUpgrade : hoveredUpgrade());
+                    RunState buyer = battle.fighters[battle.shopper].run;
+                    stockCount = buyer.shop.stock.length;
+                    shop(buyer, gamepad ? pad.selectedUpgrade : hoveredUpgrade(), battle.multiplayer() ? battle.shopper + 1 : 0);
                     break;
-                case PAUSED: pause(run, muted); break;
+                case PAUSED:
+                    if (battle.multiplayer()) localPause(battle, controls);
+                    else pause(run, muted);
+                    break;
                 case WON:
-                case LOST: result(run); break;
+                case LOST:
+                    if (battle.versus) duelResult(battle);
+                    else result(battle);
+                    break;
             }
         }
         batch.setColor(Color.WHITE);
@@ -143,11 +157,11 @@ final class GroveHud implements Disposable {
 
     private void welcome(RunState run) {
         int x = width / 2, y = height / 2;
-        panel(x - 255, y - 180, 510, 360);
-        banner("WIZARK", x, y - 131);
-        icon(Icon.BRIAR_KING, x - 205, y - 132);
-        icon(Icon.STORM_OWL, x + 205, y - 132);
-        text(heading, "Defend the grove through " + RunState.WAVES + " waves", x, y - 89, CREAM);
+        panel(x - 255, y - 207, 510, 414);
+        banner("WIZARK", x, y - 161);
+        icon(Icon.BRIAR_KING, x - 205, y - 162);
+        icon(Icon.STORM_OWL, x + 205, y - 162);
+        text(heading, "Defend the grove through " + RunState.WAVES + " waves", x, y - 119, CREAM);
         boolean saved = run.savedWave > 0;
         int hover = gamepad ? -1 : hoveredStart();
         startOption(0, gamepad ? "A" : "Enter", "New game",
@@ -155,10 +169,36 @@ final class GroveHud implements Disposable {
         startOption(1, gamepad ? "Y" : "T", "Tutorial", "Practice with targets", hover == 1, true);
         startOption(2, gamepad ? "X" : "L", "Load game",
                 saved ? "Wave " + run.savedWave : "No checkpoint yet", hover == 2, saved);
+        startOption(3, gamepad ? "L" : "2", "Two players", "Co-op or versus", hover == 3, true);
         text(body, run.noticeTime > 0 ? run.notice : "Autosaves at wave start and during breaks",
-                x, y + 120, run.noticeTime > 0 ? GOLD : DIM);
-        text(body, gamepad ? "+    Controls" : "Esc    Controls", x - 112, y + 149, MINT);
-        mappingShortcut(x + 103, y + 149);
+                x, y + 142, run.noticeTime > 0 ? GOLD : DIM);
+        text(body, gamepad ? "+    Controls" : "Esc    Controls", x - 112, y + 175, MINT);
+        mappingShortcut(x + 103, y + 175);
+    }
+
+    private void localMenu(RunState run, LocalControls controls) {
+        int x = width / 2, y = height / 2;
+        panel(x - 255, y - 207, 510, 414);
+        text(title, "Two players", x, y - 171, GOLD);
+        for (int i = 0; i < 2; i++) {
+            int cx = x + (i == 0 ? -113 : 113);
+            Color color = i == 0 ? MINT : GOLD;
+            boolean moving = controls.movingStick(i);
+            plate(cx - 109, y - 146, 218, 37, moving ? color : EDGE);
+            plate(cx - 107, y - 144, 214, 33, moving ? HOVER : TILE);
+            skinIcon(i == 0 ? Upgrade.CLOAK : Upgrade.ROSE, cx - 89, y - 128);
+            text(body, "P" + (i + 1) + "   " + controls.device(i), cx + 9, y - 128, color);
+        }
+        int hover = gamepad ? -1 : hoveredStart();
+        boolean saved = run.savedCoopWave > 0;
+        startOption(0, gamepad ? "A" : "Enter", "New co-op", saved ? "Replace co-op save" : "Fight all 30 waves", hover == 0, true);
+        startOption(1, gamepad ? "Y" : "V", "Versus", "Duel in the grove", hover == 1, true);
+        startOption(2, gamepad ? "X" : "L", "Load co-op",
+                saved ? "Wave " + run.savedCoopWave : "No co-op save yet", hover == 2, saved);
+        startOption(3, gamepad ? "B" : "Esc", "Back", "Main menu", hover == 3, true);
+        text(body, "Two controllers, one controller + keyboard, or shared keys", x, y + 141, CREAM);
+        text(body, pad.connected() ? "Move a stick to highlight your player." : "Pause with Esc to see both sets of controls.",
+                x, y + 173, MINT);
     }
 
     private void mappingShortcut(int x, int y) {
@@ -169,7 +209,7 @@ final class GroveHud implements Disposable {
     boolean overMappingShortcut(Mode mode) {
         layout();
         int x = width / 2 + (mode == Mode.READY ? 103 : 0);
-        int y = height / 2 + (mode == Mode.READY ? 149 : 181);
+        int y = height / 2 + (mode == Mode.READY ? 175 : 181);
         return Math.abs(mouseX() - x) <= 88 && Math.abs(mouseY() - y) <= 14;
     }
 
@@ -237,7 +277,7 @@ final class GroveHud implements Disposable {
     }
 
     private int startY(int index) {
-        return height / 2 - 60 + index * 54;
+        return height / 2 - 94 + index * 54;
     }
 
     private void startOption(int index, String shortcut, String name, String detail, boolean hover, boolean enabled) {
@@ -254,17 +294,164 @@ final class GroveHud implements Disposable {
         layout();
         if (Math.abs(mouseX() - width / 2) > 222) return -1;
         float y = mouseY();
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             if (y >= startY(i) && y < startY(i) + 46) return i;
         }
         return -1;
+    }
+
+    private int screenX(OrthographicCamera camera, Vector2 pos) {
+        return Math.round(width * (0.5f + (pos.x - camera.position.x) / (camera.viewportWidth * camera.zoom)));
+    }
+
+    private void multiplayer(Battle battle, LocalControls controls, OrthographicCamera camera) {
+        RunState run = battle.run;
+        int center = width / 2;
+        if (battle.versus || run.intermission) {
+            panel(center - 122, 12, 244, 62);
+            if (battle.versus) {
+                text(heading, "Versus", center, 31, GOLD);
+                String status = battle.countdown > 0 ? "Ready in " + (int) Math.ceil(battle.countdown)
+                        : run.time < 1 ? "Fight!" : (int) run.time + "s    /    Last wizard standing";
+                text(body, status, center, 55, CREAM);
+            } else {
+                text(heading, "Wave " + (run.wave + 1) + " in " + (int) Math.ceil(run.restTime) + "s", center, 31, MINT);
+                String reward = "+" + run.clearGold + " gold each" + (run.wave % 5 == 0 ? "   +1 sigil" : "");
+                text(body, battle.celebration > 0 ? reward : run.nextStage().title, center, 55, GOLD);
+            }
+        } else {
+            combat(run, battle.kills(), false);
+        }
+        float scale = height / (camera.viewportHeight * camera.zoom);
+        for (Fighter fighter : battle.fighters) {
+            int i = fighter.index;
+            Color color = i == 0 ? MINT : GOLD;
+            RunState stats = fighter.run;
+            int x = i == 0 ? 12 : width - 252;
+            panel(x, 12, 240, 62);
+            text(heading, "P" + (i + 1), x + 30, battle.versus ? 43 : 31, color);
+            if (stats.lowHealth()) pulse.set(CRITICAL).lerp(CREAM, stats.pulse());
+            gauge(x + 54, 24, 76, 13, stats.health / (float) stats.maxHealth, stats.lowHealth() ? pulse : RED);
+            gauge(x + 54, 49, 76, 13, stats.mana / stats.maxMana, BLUE);
+            text(body, String.valueOf(stats.health), x + 146, 30, CREAM);
+            text(body, String.valueOf((int) stats.mana), x + 146, 55, CREAM);
+            if (!battle.versus) {
+                icon(Icon.COIN, x + 15, 55);
+                text(body, String.valueOf(stats.coins), x + 37, 55, GOLD);
+            }
+            key(controls.label(i, Action.HEAL), x + 182, 30, 38);
+            key(controls.label(i, Action.MANA), x + 182, 55, 38);
+            icon(Icon.HEALTH, x + 211, 30);
+            icon(Icon.MANA, x + 211, 55);
+            text(body, String.valueOf(stats.healthPotions), x + 226, 30, CREAM);
+            text(body, String.valueOf(stats.manaPotions), x + 226, 55, CREAM);
+
+            // Screen-space tags stay legible even when the players are far apart.
+            int tx = screenX(camera, fighter.pos);
+            int ty = Math.round(height / 2f - (fighter.pos.y + 44 - camera.position.y) * scale) - 15;
+            Vector2 other = battle.other(fighter).pos;
+            if (Math.abs(tx - screenX(camera, other)) < 30 && Math.abs(other.y - fighter.pos.y) * scale < 65) {
+                tx += (fighter.pos.x < other.x || (fighter.pos.x == other.x && i == 0)) ? -25 : 25;
+            }
+            tx = MathUtils.clamp(tx, 15, width - 15);
+            ty = Math.max(87, ty);
+            plate(tx - 14, ty - 10, 28, 20, INK);
+            text(body, "P" + (i + 1), tx, ty, color);
+            rect(tx - 2, ty + 10, 4, 3, color);
+            localBar(battle, fighter, controls, color);
+        }
+    }
+
+    private void localBar(Battle battle, Fighter fighter, LocalControls controls, Color color) {
+        int i = fighter.index, x = i == 0 ? 12 : width - 378, y = height - 63;
+        RunState stats = fighter.run;
+        panel(x, y, 366, 53);
+        rect(x + 8, y + 9, 3, 35, color);
+        if (!fighter.alive()) {
+            text(heading, "P" + (i + 1) + " down!   Stand in the ring to revive", x + 183, y + 19, color);
+            gauge(x + 33, y + 32, 300, 10, fighter.rescue / Battle.RESCUE_TIME, MINT);
+            return;
+        }
+        if (stats.intermission) {
+            text(heading, controls.label(i, Action.TRADE) + "   Trade       " + controls.label(i, Action.SUPPLIES)
+                    + "   Supplies", x + 183, y + 16, color);
+            text(body, stats.sigils + " sigils       " + controls.label(i, Action.NEXT_WAVE) + "   Start wave",
+                    x + 183, y + 35, CREAM);
+        } else {
+            for (Ability spell : SPELLS) {
+                int cx = x + 48 + spell.ordinal() * 69;
+                float cooldown = stats.cooldown(spell);
+                boolean low = stats.mana < stats.cost(spell);
+                String label = spell == Ability.BEAM && stats.has(Upgrade.CHANNEL) ? "Sunray" : spell.label;
+                text(body, label, cx, y + 13, cooldown > 0 ? DIM : CREAM);
+                String key = controls.label(i, PAD_SPELLS[spell.ordinal()]);
+                int tenths = (int) Math.ceil(cooldown * 10);
+                String detail = cooldown > 0 ? tenths / 10 + "." + tenths % 10 + "s" : key;
+                boolean channel = spell == Ability.BEAM && stats.channelTime > 0;
+                float ratio = channel ? stats.channelTime / RunState.CHANNEL_SECONDS : 1 - cooldown / stats.duration(spell);
+                text(body, channel ? "35 / s" : detail, cx, y + 31, low ? RED : color);
+                rect(cx - 28, y + 42, 56, 3, INK);
+                rect(cx - 28, y + 42, Math.round(56 * ratio), 3, channel ? VIOLET : low ? RED : color);
+            }
+            text(body, "Jump", x + 319, y + 13, CREAM);
+            text(body, controls.label(i, Action.JUMP), x + 319, y + 31, color);
+        }
+        if (stats.noticeTime > 0 || stats.lowHealth() || stats.frenzy > 0) {
+            String notice = stats.noticeTime > 0 ? stats.notice : "Triple shot!";
+            if (stats.lowHealth()) notice = stats.healthPotions > 0
+                    ? "Low health!   " + controls.label(i, Action.HEAL) + " to heal" : "Low health!   Out of potions";
+            plate(x, y - 27, 366, 24, stats.lowHealth() ? WARNING : INK);
+            text(body, notice, x + 183, y - 16, CREAM);
+        }
+    }
+
+    private void localPause(Battle battle, LocalControls controls) {
+        int x = width / 2, y = height / 2;
+        panel(x - 288, y - 205, 576, 410);
+        banner("Paused", x, y - 162);
+        for (int i = 0; i < 2; i++) {
+            int left = x - 263 + 275 * i;
+            Color color = i == 0 ? MINT : GOLD;
+            text(heading, "P" + (i + 1) + "   " + controls.device(i), left + 122, y - 117, color);
+            for (int j = 0; j < SPELLS.length; j++) {
+                Ability spell = SPELLS[j];
+                hint(left, y - 82 + 29 * j, controls.label(i, PAD_SPELLS[j]),
+                        spell.label + "    " + battle.fighters[i].run.cost(spell) + " MP");
+            }
+            hint(left, y + 34, controls.label(i, Action.JUMP), "Jump");
+            hint(left, y + 63, controls.label(i, Action.HEAL) + " / " + controls.label(i, Action.MANA), "HP / MP potions");
+            if (battle.versus) {
+                hint(left, y + 92, controls.pad(i).active ? "R stick" : i == 0 ? "Mouse" : "Auto", "Aim");
+            } else {
+                hint(left, y + 92, controls.label(i, Action.SUPPLIES) + " / " + controls.label(i, Action.TRADE),
+                        "Supplies / trade");
+            }
+        }
+        String tip = battle.versus ? "Slam clears incoming bolts. Jump or dash to dodge spells."
+                : "Stand beside a fallen teammate to revive them.";
+        text(body, battle.run.noticeTime > 0 ? battle.run.notice : tip, x, y + 137, GOLD);
+        text(heading, gamepad ? "+    Resume" : "Esc    Resume", x - 183, y + 181, MINT);
+        mappingShortcut(x, y + 181);
+        text(heading, gamepad ? "-    Main menu" : "H    Main menu", x + 183, y + 181, CREAM);
+    }
+
+    private void duelResult(Battle battle) {
+        int x = width / 2, y = height / 2;
+        panel(x - 220, y - 128, 440, 256);
+        String result = battle.fighters[0].alive() ? "P1 wins!" : battle.fighters[1].alive() ? "P2 wins!" : "Draw!";
+        banner(result, x, y - 78);
+        text(heading, "P1    " + battle.run.health + " HP", x - 98, y - 20, MINT);
+        text(heading, "P2    " + battle.fighters[1].run.health + " HP", x + 98, y - 20, GOLD);
+        rect(x - 182, y + 14, 364, 1, EDGE);
+        text(heading, gamepad ? "A    Rematch" : "Enter    Rematch", x, y + 49, CREAM);
+        text(body, gamepad ? "-    Main menu" : "H    Main menu", x, y + 89, DIM);
     }
 
     private void status(RunState run, boolean muted) {
         vitals(run);
         if (run.tutorial) return;
         if (run.mode == Mode.REST) rest(run);
-        else combat(run);
+        else combat(run, run.kills, true);
 
         int x = width - 122;
         panel(x - 110, 12, 220, 62);
@@ -394,14 +581,25 @@ final class GroveHud implements Disposable {
         }
     }
 
-    private void drawMap(RunState run, Vector2 hero, GroveTreasure treasure) {
-        // Move the panel away from the wizard at the east edge of the grove.
+    private void drawMap(Battle battle, OrthographicCamera camera) {
+        RunState run = battle.run;
+        Vector2 hero = battle.fighters[0].pos;
+        GroveTreasure treasure = battle.treasure;
         boolean east = hero.x * scaleX > MAP_WIDTH * 0.75f;
         int left = east ? 27 : width - 173;
         int top = east && run.lowHealth() ? 138 : 108;
+        if (battle.multiplayer()) {
+            // At least one of the three columns is free of player sprites.
+            int first = screenX(camera, hero), second = screenX(camera, battle.fighters[1].pos);
+            top = 108;
+            if (Math.max(first, second) < width - 220) left = width - 173;
+            else if (Math.min(first, second) > 220) left = 27;
+            else left = width / 2 - MAP_WIDTH / 2;
+        }
         panel(left - 15, top - 26, 176, 274);
         rect(left + 1, top - 15, 7, 7, MINT);
-        text(body, "You", left + 24, top - 12, MINT);
+        if (battle.multiplayer()) rect(left + 12, top - 15, 7, 7, GOLD);
+        else text(body, "You", left + 24, top - 12, MINT);
         Vector2 key = treasure.keyPosition();
         Vector2 chest = treasure.chestPosition();
         if (chest != null) {
@@ -422,14 +620,17 @@ final class GroveHud implements Disposable {
         }
         if (key != null) keyMarker(left + Math.round(key.x * scaleX), top + MAP_HEIGHT - Math.round(key.y * scaleY));
         if (chest != null) chestMarker(left + Math.round(chest.x * scaleX), top + MAP_HEIGHT - Math.round(chest.y * scaleY));
-        int x = left + Math.round(hero.x * scaleX);
-        int y = top + MAP_HEIGHT - Math.round(hero.y * scaleY);
-        int radius = 5 + Math.round(MathUtils.sin(clock * 5));
-        rect(x - radius, y - 1, radius * 2 + 1, 3, MINT);
-        rect(x - 1, y - radius, 3, radius * 2 + 1, MINT);
-        rect(x - 4, y - 4, 9, 9, INK);
-        rect(x - 3, y - 3, 7, 7, MINT);
-        rect(x - 1, y - 1, 3, 3, Color.WHITE);
+        for (Fighter fighter : battle.fighters) {
+            int x = left + Math.round(fighter.pos.x * scaleX);
+            int y = top + MAP_HEIGHT - Math.round(fighter.pos.y * scaleY);
+            int radius = 5 + Math.round(MathUtils.sin(clock * 5));
+            Color color = fighter.index == 0 ? MINT : GOLD;
+            rect(x - radius, y - 1, radius * 2 + 1, 3, color);
+            rect(x - 1, y - radius, 3, radius * 2 + 1, color);
+            rect(x - 4, y - 4, 9, 9, INK);
+            rect(x - 3, y - 3, 7, 7, color);
+            rect(x - 1, y - 1, 3, 3, Color.WHITE);
+        }
         for (int i = 0; i < MAP_SHOPS.length; i++) {
             Shop shop = MAP_SHOPS[i];
             int row = top + MAP_HEIGHT + 19 + i * 20;
@@ -440,7 +641,7 @@ final class GroveHud implements Disposable {
                 case COTTAGE: specialty = "Defense"; break;
                 case WELL: specialty = "Abilities"; break;
                 case CAMP: specialty = "Skins"; break;
-                default: specialty = run.sigils + (run.sigils == 1 ? " sigil" : " sigils");
+                default: specialty = battle.multiplayer() ? "Mastery" : run.sigils + (run.sigils == 1 ? " sigil" : " sigils");
             }
             text(body, shop == Shop.CAMP ? "Tent" : shop.title, left + 46, row, CREAM);
             text(body, specialty, left + 119, row, shop == Shop.SENTINEL && run.sigils > 0 ? MINT : DIM);
@@ -474,7 +675,7 @@ final class GroveHud implements Disposable {
         rect(x - 1, y - 1, 2, 3, CREAM);
     }
 
-    private void combat(RunState run) {
+    private void combat(RunState run, int kills, boolean showChain) {
         int x = width / 2;
         panel(x - 122, 12, 244, 62);
         boolean boss = run.bossHealth > 0;
@@ -489,9 +690,9 @@ final class GroveHud implements Disposable {
             text(body, (int) Math.ceil(100 * hp) + "%", x + 82, 55, CREAM);
         } else {
             String count = run.remaining + (run.remaining == 1 ? " foe left" : " foes left");
-            text(body, count + "    /    " + run.kills + " defeated", x, 55, CREAM);
+            text(body, count + "    /    " + kills + " defeated", x, 55, CREAM);
         }
-        if (run.frenzy > 0 || run.chain > 0) {
+        if (showChain && (run.frenzy > 0 || run.chain > 0)) {
             boolean frenzy = run.frenzy > 0;
             int time = Math.round(160 * (frenzy ? run.frenzy / 5f : run.chainTime / 4f));
             plate(x - 84, 78, 168, 29, PANEL);
@@ -590,14 +791,15 @@ final class GroveHud implements Disposable {
         return -1;
     }
 
-    private void shop(RunState run, int selected) {
+    private void shop(RunState run, int selected, int buyer) {
         int x = width / 2, y = height / 2;
         int extra = stockCount > 4 ? 20 : 0;
         panel(x - 280, y - 210 - extra, 560, 420 + 2 * extra);
         String context = run.intermission
                 ? "Break paused    /    " + (int) Math.ceil(run.restTime) + "s until " + run.nextStage().title
                 : "Battle paused    /    " + run.stage().title;
-        text(body, context, x, y - 186 - extra, MINT);
+        if (buyer > 0) context = "P" + buyer + " shopping    /    " + context;
+        text(body, context, x, y - 186 - extra, buyer == 2 ? GOLD : MINT);
         banner(run.shop.title, x, y - 151 - extra);
         int stats = y - 108 - extra;
         if (run.shop == Shop.SENTINEL) {
@@ -718,7 +920,8 @@ final class GroveHud implements Disposable {
         body.draw(batch, description, x + 86, height - y + body.getCapHeight() / 2);
     }
 
-    private void result(RunState run) {
+    private void result(Battle battle) {
+        RunState run = battle.run;
         boolean won = run.mode == Mode.WON;
         int x = width / 2, y = height / 2;
         panel(x - 235, y - 174, 470, 348);
@@ -728,9 +931,9 @@ final class GroveHud implements Disposable {
                 : "Wave " + run.wave + "    /    " + run.stage().title;
         text(heading, result, x, y - 6, CREAM);
         int seconds = (int) run.time;
-        text(body, run.kills + " defeated", x - 138, y + 29, DIM);
+        text(body, battle.kills() + " defeated", x - 138, y + 29, DIM);
         icon(Icon.COIN, x - 45, y + 29);
-        text(body, run.coins + " gold", x + 8, y + 29, GOLD);
+        text(body, battle.multiplayer() ? run.coins + " / " + battle.fighters[1].run.coins : run.coins + " gold", x + 8, y + 29, GOLD);
         text(body, seconds / 60 + "m " + seconds % 60 + "s", x + 138, y + 29, DIM);
         rect(x - 198, y + 54, 396, 1, EDGE);
         String confirm = gamepad ? "A" : "Enter";

@@ -21,16 +21,17 @@ public class BattleTest {
     private final CollisionMap map = new CollisionMap(new TiledMap(), 1024, 1024);
     private final Battle battle = new Battle(map, new GrovePaths(map), sound, 512, 512);
     private final RunState run = battle.run;
+    private final Fighter player = battle.fighters[0];
 
     private Battle.Foe enemy(float dx, float dy, int hp) {
-        Battle.Foe foe = new Battle.Foe(BRIAR, battle.hero.cpy().add(dx, dy), hp);
+        Battle.Foe foe = new Battle.Foe(BRIAR, player.pos.cpy().add(dx, dy), hp);
         foe.summon = 0;
         battle.foes.add(foe);
         return foe;
     }
 
     private Battle.Foe boss(GroveArt.Icon kind) {
-        Battle.Foe foe = new Battle.Foe(kind, battle.hero.cpy().sub(160, 0), 200, true);
+        Battle.Foe foe = new Battle.Foe(kind, player.pos.cpy().sub(160, 0), 200, true);
         foe.summon = foe.attack = 0;
         battle.foes.add(foe);
         return foe;
@@ -44,19 +45,19 @@ public class BattleTest {
     }
 
     private void ticks(int count) {
-        for (int i = 0; i < count; i++) battle.update(0.05f, false);
+        for (int i = 0; i < count; i++) battle.update(0.05f);
     }
 
     @Test public void boltHitsOnlyFirstTargetAndCollectsGold() {
         Battle.Foe second = enemy(32, 0, 60);
         enemy(22, 0, 18);
-        assertTrue(battle.cast(Ability.BOLT, Vector2.X));
-        assertFalse(battle.cast(Ability.BOLT, Vector2.X));
-        battle.update(0.05f, false);
+        assertTrue(player.cast(Ability.BOLT, Vector2.X));
+        assertFalse(player.cast(Ability.BOLT, Vector2.X));
+        battle.update(0.05f);
         assertEquals(1, run.kills);
         assertEquals(60, second.health);
         assertTrue(battle.shake > 0);
-        battle.update(0.05f, false);
+        battle.update(0.05f);
         assertEquals(3, run.coins);
     }
 
@@ -65,35 +66,35 @@ public class BattleTest {
         enemy(122, 0, 70);
         enemy(-80, 0, 70);
         enemy(95, 70, 70);
-        assertTrue(battle.cast(Ability.BEAM, Vector2.X));
+        assertTrue(player.cast(Ability.BEAM, Vector2.X));
         assertEquals(58, run.mana, 0.001f);
         ticks(4);
         assertEquals(2, run.kills);
         assertEquals(2, battle.foes.size());
-        assertTrue(battle.beamTime > 0);
+        assertTrue(player.beamTime > 0);
     }
 
     @Test public void sunrayTurnsGraduallyOnlyWhileHeldAndConsumesMana() {
         run.sigils = 1;
         assertTrue(run.buy(Upgrade.CHANNEL));
-        battle.moveHero(512, 512, false, Vector2.X, true);
-        assertTrue(battle.cast(Ability.BEAM, Vector2.X));
+        player.moveHero(512, 512, false, Vector2.X, true);
+        assertTrue(player.cast(Ability.BEAM, Vector2.X));
         ticks(4);
         assertTrue(run.channelTime > 0);
         float initial = run.mana;
-        battle.moveHero(512, 512, false, Vector2.Y, true);
+        player.moveHero(512, 512, false, Vector2.Y, true);
         ticks(5);
-        assertEquals(28.75f, battle.rayDirection.angleDeg(), 0.1f);
+        assertEquals(28.75f, player.rayDirection.angleDeg(), 0.1f);
         assertEquals(initial - RunState.CHANNEL_DRAIN, run.mana, 0.01f);
-        battle.moveHero(512, 512, false, Vector2.Y, false);
+        player.moveHero(512, 512, false, Vector2.Y, false);
         ticks(1);
         assertEquals(0, run.channelTime, 0);
-        assertFalse(battle.cast(Ability.BEAM, Vector2.X));
+        assertFalse(player.cast(Ability.BEAM, Vector2.X));
         run.advance(6);
-        assertTrue(battle.cast(Ability.BEAM, Vector2.X));
+        assertTrue(player.cast(Ability.BEAM, Vector2.X));
         ticks(4);
         assertEquals(0, run.channelTime, 0);
-        assertTrue(battle.beamTime > 0);
+        assertTrue(player.beamTime > 0);
     }
 
     @Test public void bloodlustScalesAndSustainedStrikesDrainEvenWithMaxFocus() {
@@ -121,8 +122,9 @@ public class BattleTest {
         assertTrue(run.buy(Upgrade.RAMMING));
         Battle.Foe crossed = enemy(50, 0, 100);
         Battle.Foe missed = enemy(50, 60, 100);
-        battle.moveHero(612, 512, true, Vector2.Y, false);
-        battle.update(0.05f, true);
+        player.moveHero(612, 512, true, Vector2.Y, false);
+        player.dodging = true;
+        battle.update(0.05f);
         assertTrue(crossed.stun > 0);
         assertTrue(missed.stun <= 0);
     }
@@ -130,23 +132,33 @@ public class BattleTest {
     @Test public void slamStunsAndCancelsNearbyHostileShots() {
         Battle.Foe foe = enemy(70, 0, 80);
         battle.shots.add(new Battle.Shot(foe.pos, new Vector2(-60, 0), 10, EMBER));
-        assertTrue(battle.cast(Ability.SLAM, Vector2.X));
+        assertTrue(player.cast(Ability.SLAM, Vector2.X));
         ticks(5);
         assertTrue(foe.stun > 0);
         assertEquals(44, foe.health);
         assertTrue(battle.shots.isEmpty());
     }
 
+    @Test public void losingOnASpawnFrameStillEndsSoloPlay() {
+        battle.startWave();
+        battle.update(1.64f);
+        run.health = 0;
+        battle.update(0.02f);
+        assertEquals(Mode.LOST, run.mode);
+    }
+
     @Test public void dodgingAndDamageImmunityPreventStackingHits() {
         enemy(5, 0, 60);
         enemy(0, 5, 60);
-        battle.update(0.02f, true);
+        player.dodging = true;
+        battle.update(0.02f);
+        player.dodging = false;
         assertEquals(100, run.health);
-        battle.update(0.02f, false);
+        battle.update(0.02f);
         assertEquals(90, run.health);
         run.health = 1;
         run.invulnerable = 0;
-        battle.update(0.02f, false);
+        battle.update(0.02f);
         assertEquals(Mode.LOST, run.mode);
     }
 
@@ -179,29 +191,29 @@ public class BattleTest {
         run.mana = 0;
         for (int i = 0; i < 4; i++) run.kill();
         assertEquals(15, run.mana, 0.001f);
-        battle.cast(Ability.BOLT, Vector2.X);
+        player.cast(Ability.BOLT, Vector2.X);
         assertEquals(3, battle.shots.size());
         run.advance(5.1f);
-        battle.cast(Ability.BOLT, Vector2.X);
+        player.cast(Ability.BOLT, Vector2.X);
         assertEquals(4, battle.shots.size());
     }
 
     @Test public void shieldRechargesButPhoenixOnlyRevivesOncePerWave() {
         buy(Upgrade.AEGIS, Upgrade.ARMOR, Upgrade.PHOENIX);
-        assertFalse(battle.hurt(10));
+        assertFalse(player.hurt(10));
         assertEquals(100, run.health);
         run.advance(1);
-        assertTrue(battle.hurt(10));
+        assertTrue(player.hurt(10));
         assertEquals(93, run.health);
         run.advance(13);
-        assertFalse(battle.hurt(100));
+        assertFalse(player.hurt(100));
         run.advance(1);
-        assertTrue(battle.hurt(100));
+        assertTrue(player.hurt(100));
         assertTrue(run.revived);
         assertEquals(45, run.health);
         assertFalse(run.lowHealth());
         run.advance(2);
-        battle.hurt(100);
+        player.hurt(100);
         assertEquals(0, run.health);
         assertFalse(run.lowHealth());
     }
@@ -228,7 +240,7 @@ public class BattleTest {
         buy(Upgrade.FORK, Upgrade.FOURTH);
         assertFalse(run.buy(Upgrade.FORK));
         for (int i = 1; i <= 4; i++) {
-            assertTrue(battle.cast(Ability.BOLT, Vector2.X));
+            assertTrue(player.cast(Ability.BOLT, Vector2.X));
             assertEquals(3, battle.shots.size());
             int damage = i == 4 ? 36 : 18;
             assertEquals(damage, battle.shots.get(0).damage);
@@ -244,7 +256,7 @@ public class BattleTest {
         Battle.Foe healthy = enemy(160, 32, 600);
         Battle.Foe weak = enemy(240, 32, 600);
         weak.health = 180;
-        battle.cast(Ability.BEAM, Vector2.X);
+        player.cast(Ability.BEAM, Vector2.X);
         ticks(4);
         assertEquals(474, healthy.health);
         assertEquals(0, weak.health);
@@ -253,9 +265,9 @@ public class BattleTest {
     @Test public void echoRepeatsAtOriginalSlamPositionAfterDelay() {
         buy(Upgrade.ECHO);
         Battle.Foe foe = enemy(70, 0, 100);
-        battle.cast(Ability.SLAM, Vector2.X);
+        player.cast(Ability.SLAM, Vector2.X);
         ticks(5);
-        battle.hero.add(300, 0);
+        player.pos.add(300, 0);
         ticks(11);
         assertEquals(64, foe.health);
         ticks(2);
@@ -286,7 +298,7 @@ public class BattleTest {
         ticks(1);
         assertEquals(14, battle.shots.size());
         assertEquals(2, battle.attacks.zones.size());
-        assertEquals(battle.hero, battle.attacks.zones.get(0).center);
+        assertEquals(player.pos, battle.attacks.zones.get(0).center);
         assertEquals(warden.pos, battle.attacks.zones.get(1).center);
     }
 
@@ -296,12 +308,12 @@ public class BattleTest {
         ticks(1);
         assertTrue(scorpion.windup > 0);
         assertEquals(2, battle.attacks.zones.size());
-        battle.hero.add(0, 130);
+        player.pos.add(0, 130);
         ticks(15);
         assertEquals(start, scorpion.pos);
         assertTrue(scorpion.charge > 0);
         ticks(10);
-        assertTrue(scorpion.pos.x > battle.hero.x);
+        assertTrue(scorpion.pos.x > player.pos.x);
         assertEquals(start.y, scorpion.pos.y, 0.001f);
         assertEquals(100, run.health);
     }
@@ -337,9 +349,9 @@ public class BattleTest {
                         bosses++;
                     }
                     foe.summon = 0;
-                    battle.shots.add(new Battle.Shot(foe.pos, new Vector2(1, 0), foe.maxHealth, BOLT));
+                    battle.shots.add(new Battle.Shot(foe.pos, new Vector2(1, 0), foe.maxHealth, player));
                 }
-                battle.update(0.05f, false);
+                battle.update(0.05f);
             }
             assertEquals(1, bosses);
             assertEquals(wave == RunState.WAVES ? Mode.WON : Mode.REST, run.mode);

@@ -6,7 +6,8 @@ import com.badlogic.gdx.math.MathUtils;
 public final class RunState {
 
     enum Mode { 
-        READY, 
+        READY,
+        LOCAL,
         PLAYING, 
         REST, 
         SHOP, 
@@ -131,7 +132,7 @@ public final class RunState {
     static final float CHANNEL_SECONDS = 2.4f;
     static final int CHANNEL_DRAIN = 7;
     static final int POTION_LIMIT = 5;
-    transient int savedWave, lesson;
+    transient int savedWave, savedCoopWave, lesson;
     transient boolean tutorial;
     int sigils;
     float channelTime, regenDelay;
@@ -152,6 +153,14 @@ public final class RunState {
 
     RunState() {
         levels[robe.ordinal()] = levels[staff.ordinal()] = 1;
+    }
+
+    static RunState partner() {
+        RunState run = new RunState();
+        run.robe = Upgrade.ROSE;
+        run.staff = Upgrade.SOLAR;
+        run.levels[run.robe.ordinal()] = run.levels[run.staff.ordinal()] = 1;
+        return run;
     }
 
     // Endless play cycles through the final ten encounters, with stronger enemies.
@@ -253,7 +262,6 @@ public final class RunState {
             for (int i = 0; i < cooldowns.length; i++) cooldowns[i] = Math.max(0, cooldowns[i] - reduction);
         }
         kills++;
-        remaining--;
         chainTime = 4f;
         if (++chain == 4) {
             frenzy = 5f;

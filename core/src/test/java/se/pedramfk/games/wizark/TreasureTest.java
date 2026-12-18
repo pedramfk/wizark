@@ -12,6 +12,33 @@ import se.pedramfk.games.wizark.sprites.GrovePaths;
 import static org.junit.Assert.*;
 
 public class TreasureTest {
+    @Test public void teammatesCanShareAKeyAndBothTakeBarrelDamage() {
+        TiledMap map = new TiledMap();
+        TiledMapTileLayer props = new TiledMapTileLayer(20, 20, 32, 32);
+        props.setName("Props");
+        props.setCell(2, 1, prop("key"));
+        props.setCell(8, 1, prop("chest"));
+        props.setCell(5, 5, prop("barrel"));
+        map.getLayers().add(props);
+        CollisionMap walls = new CollisionMap(map, 640, 640);
+        GroveSound sound = new GroveSound();
+        Battle battle = new Battle(walls, new GrovePaths(walls), sound, 272, 48, new RunState(), RunState.partner(), false);
+        battle.treasure = new GroveTreasure(map);
+        Fighter one = battle.fighters[0], two = battle.fighters[1];
+        two.pos.set(80, 48);
+        assertTrue(battle.treasure.update(battle, sound));
+        assertNull(battle.treasure.keyPosition());
+        assertNull(battle.treasure.chestPosition());
+        assertFalse(battle.treasure.update(battle, sound));
+        one.pos.set(220, 176);
+        two.pos.set(120, 176);
+        assertTrue(two.cast(RunState.Ability.BOLT, Vector2.X));
+        for (int i = 0; i < 4; i++) battle.update(0.05f);
+        assertEquals(84, one.run.health);
+        assertEquals(84, two.run.health);
+        assertNull(props.getCell(5, 5));
+    }
+
     @Test public void barrelExplosionHurtsNearbyActorsAndVanishesOnce() {
         TiledMap map = new TiledMap();
         TiledMapTileLayer props = new TiledMapTileLayer(20, 20, 32, 32);
@@ -26,8 +53,8 @@ public class TreasureTest {
         close.summon = far.summon = 0;
         battle.foes.add(close);
         battle.foes.add(far);
-        battle.cast(RunState.Ability.BOLT, Vector2.X);
-        for (int i = 0; i < 4; i++) battle.update(0.05f, false);
+        battle.fighters[0].cast(RunState.Ability.BOLT, Vector2.X);
+        for (int i = 0; i < 4; i++) battle.update(0.05f);
         assertNull(props.getCell(5, 5));
         assertEquals(1, battle.blasts.size());
         assertTrue(battle.run.health < battle.run.maxHealth);
@@ -49,15 +76,15 @@ public class TreasureTest {
         Battle battle = new Battle(collisions, new GrovePaths(collisions), sound, 272, 48);
         treasure.update(battle, sound);
         assertEquals(0, battle.run.coins);
-        battle.hero.set(80, 48);
+        battle.fighters[0].pos.set(80, 48);
         treasure.update(battle, sound);
         treasure.update(battle, sound);
         assertEquals(3, battle.run.coins);
         assertNull(props.getCell(2, 1));
-        battle.hero.set(176, 48);
+        battle.fighters[0].pos.set(176, 48);
         treasure.update(battle, sound);
         assertNull(props.getCell(5, 1));
-        battle.hero.set(272, 48);
+        battle.fighters[0].pos.set(272, 48);
         treasure.update(battle, sound);
         treasure.update(battle, sound);
         int rewarded = battle.run.coins;

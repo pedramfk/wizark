@@ -105,8 +105,10 @@ final class EnemyAttacks {
             pulse.radius += Pulse.SPEED * dt;
             if (pulse.radius > 370) {
                 pulses.remove(i);
-            } else if (pulse.radius > 0 && Math.abs(pulse.center.dst(battle.hero) - pulse.radius) <= Pulse.HALF_WIDTH) {
-                battle.hurt(17);
+            } else if (pulse.radius > 0) {
+                for (Fighter fighter : battle.fighters) {
+                    if (Math.abs(pulse.center.dst(fighter.pos) - pulse.radius) <= Pulse.HALF_WIDTH) fighter.hurt(17);
+                }
             }
         }
         for (int i = falling.size() - 1; i >= 0; i--) {
@@ -120,10 +122,14 @@ final class EnemyAttacks {
             if (zone.countdown > 0) continue;
             if (zone.countdown <= -zone.element.duration) {
                 zones.remove(i);
-            } else if (zone.center.dst(battle.hero) <= zone.element.radius && battle.hurt(zone.element.damage)
-                    && zone.element == Element.ICE) {
-                battle.run.chilled = 1.65f;
-                battle.run.notice("Chilled!  Dash to escape");
+                continue;
+            }
+            for (Fighter fighter : battle.fighters) {
+                if (zone.center.dst(fighter.pos) > zone.element.radius || !fighter.hurt(zone.element.damage)) continue;
+                if (zone.element == Element.ICE) {
+                    fighter.run.chilled = 1.65f;
+                    fighter.run.notice("Chilled!  Dash to escape");
+                }
             }
         }
     }
@@ -137,7 +143,7 @@ final class EnemyAttacks {
             }
             // Freeze the aim before firing so a player can read the trail and sidestep it.
             if (turret.cooldown > Turret.LOCK_TIME) {
-                turret.aim.set(battle.hero).sub(turret.position).nor();
+                turret.aim.set(battle.closest(turret.position).pos).sub(turret.position).nor();
                 if (turret.aim.isZero()) turret.aim.set(1, 0);
             }
             if ((turret.cooldown -= dt) <= 0) {
@@ -153,17 +159,19 @@ final class EnemyAttacks {
             return;
         }
         if ((drainTime -= dt) > 0) return;
-        int before = battle.run.health;
-        if (draining.pos.dst(battle.hero) <= drainRadius && battle.hurt(18) && before > battle.run.health) {
-            battle.healBoss(draining, before - battle.run.health);
-            battle.run.chilled = 1.65f;
-            battle.run.notice("Life drained!  Dash out of range");
+        for (Fighter fighter : battle.fighters) {
+            int before = fighter.run.health;
+            if (draining.pos.dst(fighter.pos) <= drainRadius && fighter.hurt(18) && before > fighter.run.health) {
+                battle.healBoss(draining, before - fighter.run.health);
+                fighter.run.chilled = 1.65f;
+                fighter.run.notice("Life drained!  Dash out of range");
+            }
         }
         draining = null;
     }
 
     // True while the enemy is committed to a telegraphed attack.
-    boolean act(Foe foe, float dt, float distance) {
+    boolean act(Foe foe, float dt, float distance, Fighter target) {
         if (foe.kind == BRIAR) return false;
         if (foe == draining) return true;
         if (foe.windup > 0) {
@@ -182,7 +190,7 @@ final class EnemyAttacks {
         int wave = battle.run.wave;
         if (foe.kind == MORLO && distance > (wave >= 28 ? 145 : 116)) return false;
         if (foe.attack > 0) return foe.attack < 0.48f && foe.kind != RAM;
-        Vector2 direction = battle.hero.cpy().sub(foe.pos).nor();
+        Vector2 direction = target.pos.cpy().sub(foe.pos).nor();
         if (direction.isZero()) direction.set(1, 0);
         boolean rage = foe.enraged();
         switch (foe.kind) {
@@ -193,7 +201,7 @@ final class EnemyAttacks {
                 foe.windup = rage ? 0.48f : 0.73f;
                 if (foe.boss) {
                     zone(foe.pos, Element.VENOM);
-                    zone(battle.hero, Element.VENOM);
+                    zone(target.pos, Element.VENOM);
                     if (wave >= 15) zone(foe.pos.cpy().mulAdd(direction, 110), Element.FIRE);
                 }
                 foe.attack = rage ? 1.9f : 2.7f;
@@ -207,32 +215,32 @@ final class EnemyAttacks {
                 foe.attack = 2.6f;
                 break;
             case BLOOM:
-                zone(battle.hero, Element.VENOM);
+                zone(target.pos, Element.VENOM);
                 foe.attack = 3.1f;
                 break;
             case BRIAR_KING:
-                zone(battle.hero, Element.THORNS);
+                zone(target.pos, Element.THORNS);
                 if (wave >= 13) volley(foe, direction, 5, 23, 147, 11);
                 if (wave >= 24) pulses.add(new Pulse(foe.pos, 0.35f));
                 if (rage) {
                     Vector2 side = direction.rotate90(1).scl(85);
-                    zone(battle.hero.cpy().add(side), Element.THORNS);
-                    zone(battle.hero.cpy().sub(side), Element.THORNS);
+                    zone(target.pos.cpy().add(side), Element.THORNS);
+                    zone(target.pos.cpy().sub(side), Element.THORNS);
                 }
                 foe.attack = rage ? 1.65f : 2.1f;
                 break;
             case STORM_OWL:
-                if (wave >= 14) zone(battle.hero, Element.ICE);
+                if (wave >= 14) zone(target.pos, Element.ICE);
                 volley(foe, direction, rage ? 7 : 5, 15, 161, 13);
                 volley(foe, direction, rage ? 6 : 4, 15, 101, 10);
                 foe.attack = rage ? 1.6f : 2.2f;
                 break;
             case FROST_QUEEN:
                 if (wave >= 16) pulses.add(new Pulse(foe.pos, 0.5f));
-                zone(battle.hero, Element.ICE);
+                zone(target.pos, Element.ICE);
                 Vector2 spoke = new Vector2(62, 0).rotateDeg(foe.pattern++ % 2 == 0 ? 0 : 45);
                 for (int i = 0; i < 4; i++) {
-                    zone(battle.hero.cpy().add(spoke), Element.ICE);
+                    zone(target.pos.cpy().add(spoke), Element.ICE);
                     spoke.rotate90(1);
                 }
                 if (rage) volley(foe, direction, 3, 28, 140, 10);
@@ -242,23 +250,23 @@ final class EnemyAttacks {
                 if (wave >= 25) pulses.add(new Pulse(foe.pos, 0.72f));
                 int count = rage ? 14 : 9;
                 volley(foe, direction, count, 360f / count, rage ? 146 : 116, 14);
-                zone(battle.hero, Element.FIRE);
+                zone(target.pos, Element.FIRE);
                 if (rage) zone(foe.pos, Element.FIRE);
                 foe.attack = rage ? 1.72f : 2.45f;
                 break;
             case WALLCHY:
-                if (wave >= 26) placeTurret(direction, 90);
-                encloseHero();
+                if (wave >= 26) placeTurret(target, direction, 90);
+                encloseHero(target);
                 volley(foe, direction, rage ? 5 : 3, 21, 129, 14);
-                if (wave >= 17) zone(battle.hero, Element.THORNS);
+                if (wave >= 17) zone(target.pos, Element.THORNS);
                 foe.attack = rage ? 3.9f : 4.6f;
                 break;
             case SWAMPY:
-                battle.summonMinion(wave >= 18 ? RAM : BRIAR);
-                battle.summonMinion(WISP);
-                if (rage) battle.summonMinion(BRIAR);
+                battle.summonMinion(target, wave >= 18 ? RAM : BRIAR);
+                battle.summonMinion(target, WISP);
+                if (rage) battle.summonMinion(target, BRIAR);
                 if (wave >= 27) pulses.add(new Pulse(foe.pos, 0.5f));
-                zone(battle.hero, Element.VENOM);
+                zone(target.pos, Element.VENOM);
                 foe.attack = rage ? 3.3f : 4.2f;
                 break;
             case MORLO:
@@ -270,9 +278,9 @@ final class EnemyAttacks {
                 foe.attack = rage ? 1.4f : 2f;
                 break;
             case TORRO:
-                placeTurret(direction, foe.pattern++ % 2 == 0 ? 90 : -90);
-                if (wave >= 20) placeTurret(direction, 18);
-                if (wave >= 29) starTrail(direction, false);
+                placeTurret(target, direction, foe.pattern++ % 2 == 0 ? 90 : -90);
+                if (wave >= 20) placeTurret(target, direction, 18);
+                if (wave >= 29) starTrail(target, direction, false);
                 volley(foe, direction, 3, 25, 158, 12);
                 foe.attack = rage ? 2.5f : 3.2f;
                 break;
@@ -283,16 +291,16 @@ final class EnemyAttacks {
                 foe.attack = 2.85f;
                 break;
             case HEXFOX:
-                Vector2 portal = spotAroundHero(direction, foe.pattern++ % 2 == 0 ? 38 : -38);
+                Vector2 portal = spotAroundHero(target, direction, foe.pattern++ % 2 == 0 ? 38 : -38);
                 if (wave >= 22) zone(foe.pos, Element.FIRE);
                 if (portal != null) foe.pos.set(portal);
-                direction.set(battle.hero).sub(foe.pos).nor();
+                direction.set(target.pos).sub(foe.pos).nor();
                 volley(foe, direction, rage ? 7 : 5, 19, 129, 13);
-                zone(battle.hero, Element.FIRE);
+                zone(target.pos, Element.FIRE);
                 foe.attack = rage ? 1.9f : 2.65f;
                 break;
             case ASTRALIS:
-                starTrail(direction, wave >= 23);
+                starTrail(target, direction, wave >= 23);
                 if (rage) volley(foe, direction, 10, 36, 140, 14);
                 foe.attack = rage ? 1.95f : 2.55f;
                 break;
@@ -300,9 +308,9 @@ final class EnemyAttacks {
                 // Alternating solar eruptions and lunar volleys converge at half health.
                 if (foe.pattern++ % 2 == 0) {
                     pulses.add(new Pulse(foe.pos, 0.35f));
-                    starTrail(direction, rage);
+                    starTrail(target, direction, rage);
                 } else {
-                    zone(battle.hero, Element.ICE);
+                    zone(target.pos, Element.ICE);
                     volley(foe, direction, 12, 30, 165, 15);
                     volley(foe, direction.rotateDeg(15), 12, 30, 101, 12);
                     if (rage) pulses.add(new Pulse(foe.pos, 0.68f));
@@ -314,26 +322,26 @@ final class EnemyAttacks {
         return true;
     }
 
-    private void encloseHero() {
-        float x = battle.hero.x - 100, y = battle.hero.y - 100;
+    private void encloseHero(Fighter target) {
+        float x = target.pos.x - 100, y = target.pos.y - 100;
         battle.placeWall(new Rectangle(x, y, 200, 12), 2.6f);
         battle.placeWall(new Rectangle(x, y + 188, 200, 12), 2.6f);
         battle.placeWall(new Rectangle(x, y + 12, 12, 176), 2.6f);
         battle.placeWall(new Rectangle(x + 188, y + 12, 12, 176), 2.6f);
     }
 
-    private void placeTurret(Vector2 direction, float angle) {
+    private void placeTurret(Fighter target, Vector2 direction, float angle) {
         if (turrets.size() >= 3) return;
-        Vector2 spot = spotAroundHero(direction, angle);
+        Vector2 spot = spotAroundHero(target, direction, angle);
         if (spot != null) turrets.add(new Turret(spot));
     }
 
-    private Vector2 spotAroundHero(Vector2 direction, float angle) {
+    private Vector2 spotAroundHero(Fighter target, Vector2 direction, float angle) {
         Vector2 offset = direction.cpy().rotateDeg(angle).scl(155);
         Vector2 spot = new Vector2();
         for (int i = 0; i < 12; i++) {
-            spot.set(battle.hero).add(offset);
-            if (battle.paths.reachable(spot.x, spot.y) && clearOfTurrets(spot)) return spot;
+            spot.set(target.pos).add(offset);
+            if (target.paths.reachable(spot.x, spot.y) && clearOfTurrets(spot)) return spot;
             offset.rotateDeg(30);
         }
         return null;
@@ -346,16 +354,16 @@ final class EnemyAttacks {
         return true;
     }
 
-    private void starTrail(Vector2 direction, boolean cross) {
+    private void starTrail(Fighter target, Vector2 direction, boolean cross) {
         Vector2 side = direction.cpy().rotate90(1);
         for (int i = -2; i <= 2; i++) {
-            meteor(direction, i);
-            if (cross && i != 0) meteor(side, i);
+            meteor(target, direction, i);
+            if (cross && i != 0) meteor(target, side, i);
         }
     }
 
-    private void meteor(Vector2 direction, int index) {
-        Zone meteor = new Zone(battle.hero.cpy().mulAdd(direction, index * 86), Element.FIRE);
+    private void meteor(Fighter target, Vector2 direction, int index) {
+        Zone meteor = new Zone(target.pos.cpy().mulAdd(direction, index * 86), Element.FIRE);
         meteor.countdown += (index + 2) * 0.16f;
         falling.add(meteor);
     }

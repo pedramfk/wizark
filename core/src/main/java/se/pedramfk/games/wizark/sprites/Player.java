@@ -71,9 +71,14 @@ public final class Player {
     private TextureRegion[][] activeActionFrames;
 
     public Player(TiledMap map, CollisionMap collisions) {
+        this(map, collisions, Upgrade.CLOAK, Upgrade.STAFF);
+    }
 
+    public Player(TiledMap map, CollisionMap collisions, Upgrade robe, Upgrade staff) {
         mapWidth = collisions.width;
         mapHeight = collisions.height;
+        this.robe = robe;
+        this.staff = staff;
 
         jumpShadow = createJumpShadow();
         loadOutfit();
@@ -107,14 +112,18 @@ public final class Player {
         relocate(map, "spawn");
     }
 
-    public void relocate(TiledMap map, String marker) {
-        facing = 6;
-        aim.set(0, -1);
+    public void stop() {
         moving = movingToTarget = false;
         channeling = vaultAvailable = false;
         fallOffset = 0;
         activeActionFrames = null;
         locomotionTime = actionTime = 0;
+    }
+
+    public void relocate(TiledMap map, String marker) {
+        stop();
+        facing = 6;
+        aim.set(0, -1);
         MapLayer markers = map.getLayers().get("Gameplay markers");
         if (markers != null) {
             for (MapObject object : markers.getObjects()) {
@@ -127,11 +136,17 @@ public final class Player {
         collisions.clamp(position);
     }
 
+    public void face(Vector2 target) {
+        aim.set(target).sub(position).nor();
+        setFacing(aim.x, aim.y);
+    }
+
     public void restorePosition(Vector2 saved) {
         if (collisions.walkable(saved.x, saved.y)) position.set(saved);
     }
 
-    public void update(float delta, OrthographicCamera camera, Vector2 stickMove, Vector2 stickAim, float speedMultiplier) {
+    public void update(float delta, OrthographicCamera camera, Vector2 stickMove, Vector2 stickAim,
+                       float speedMultiplier, boolean useArrows) {
         boolean wasMoving = moving;
         fallOffset = Math.max(0, fallOffset - delta * 340f);
         moving = false;
@@ -139,7 +154,6 @@ public final class Player {
             movingToTarget = false;
             if (!stickAim.isZero()) aim.set(stickAim);
         } else {
-            updateCamera(camera);
             mouseWorld.set(Gdx.input.getX(), Gdx.input.getY(), 0f);
             camera.unproject(mouseWorld);
             movement.set(mouseWorld.x - position.x, mouseWorld.y - position.y - 16f);
@@ -174,10 +188,10 @@ public final class Player {
             movement.set(stickMove);
         } else {
             movement.set(0f, 0f);
-            if (Gdx.input.isKeyPressed(Input.Keys.LEFT) || Gdx.input.isKeyPressed(Input.Keys.A)) movement.x -= 1f;
-            if (Gdx.input.isKeyPressed(Input.Keys.RIGHT) || Gdx.input.isKeyPressed(Input.Keys.D)) movement.x += 1f;
-            if (Gdx.input.isKeyPressed(Input.Keys.DOWN) || Gdx.input.isKeyPressed(Input.Keys.S)) movement.y -= 1f;
-            if (Gdx.input.isKeyPressed(Input.Keys.UP) || Gdx.input.isKeyPressed(Input.Keys.W)) movement.y += 1f;
+            if ((useArrows && Gdx.input.isKeyPressed(Input.Keys.LEFT)) || Gdx.input.isKeyPressed(Input.Keys.A)) movement.x -= 1f;
+            if ((useArrows && Gdx.input.isKeyPressed(Input.Keys.RIGHT)) || Gdx.input.isKeyPressed(Input.Keys.D)) movement.x += 1f;
+            if ((useArrows && Gdx.input.isKeyPressed(Input.Keys.DOWN)) || Gdx.input.isKeyPressed(Input.Keys.S)) movement.y -= 1f;
+            if ((useArrows && Gdx.input.isKeyPressed(Input.Keys.UP)) || Gdx.input.isKeyPressed(Input.Keys.W)) movement.y += 1f;
             movement.nor();
 
             if (Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
@@ -301,6 +315,7 @@ public final class Player {
     }
 
     public void updateCamera(OrthographicCamera camera) {
+        camera.zoom = 1;
         float halfWidth = camera.viewportWidth * 0.5f;
         float halfHeight = camera.viewportHeight * 0.5f;
         // Permit a little space beyond the boundary when the HUD would cover the wizard.

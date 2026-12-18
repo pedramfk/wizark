@@ -3,6 +3,7 @@ package se.pedramfk.games.wizark;
 import com.badlogic.gdx.Preferences;
 import com.badlogic.gdx.controllers.Controller;
 import com.badlogic.gdx.controllers.ControllerMapping;
+import com.badlogic.gdx.utils.Array;
 import org.junit.Test;
 
 import java.lang.reflect.Proxy;
@@ -20,7 +21,10 @@ public class GamepadTest {
     // SDL stick axes, face buttons, minus/plus, shoulders and D-pad.
     private final ControllerMapping mapping = new ControllerMapping(
             0, 1, 2, 3, 0, 1, 2, 3, 4, 6, 9, -1, 10, -1, 7, 8, 11, 12, 13, 14) {};
-    private final Controller usb = (Controller) Proxy.newProxyInstance(Controller.class.getClassLoader(),
+    private final Controller usb = device(axes, buttons);
+
+    private Controller device(float[] axes, boolean[] buttons) {
+        return (Controller) Proxy.newProxyInstance(Controller.class.getClassLoader(),
             new Class<?>[]{Controller.class}, (proxy, method, args) -> {
                 switch (method.getName()) {
                     case "getMapping": return mapping;
@@ -30,6 +34,69 @@ public class GamepadTest {
                     default: throw new AssertionError(method);
                 }
             });
+    }
+
+    @Test public void twoPadsKeepIndependentSticksTriggerEdgesAndBindingsWhenReordered() {
+        LocalControls controls = new LocalControls();
+        float[] otherAxes = new float[6];
+        boolean[] otherButtons = new boolean[15];
+        Controller other = device(otherAxes, otherButtons);
+        Array<Controller> devices = Array.with(usb, other);
+        controls.layout.bind(JUMP, ZL);
+        axes[0] = axes[5] = 1;
+        otherAxes[0] = -1;
+        otherAxes[3] = otherAxes[4] = 1;
+        controls.read(devices, true, true, 0);
+        Gamepad first = controls.pad(0), second = controls.pad(1);
+        assertEquals(1, first.move.x, 0);
+        assertEquals(-1, second.move.x, 0);
+        assertEquals(-1, second.aim.y, 0);
+        assertTrue(first.pressed(STRIKE));
+        assertFalse(second.down(STRIKE));
+        assertFalse(first.pressed(JUMP));
+        assertTrue(second.pressed(JUMP));
+
+        devices.reverse();
+        otherButtons[mapping.buttonStart] = true;
+        controls.read(devices, true, false, 0);
+        assertSame(usb, first.controller);
+        assertSame(other, second.controller);
+        assertTrue(first.down(STRIKE));
+        assertFalse(first.pressed(STRIKE));
+        assertFalse(second.pressed(JUMP));
+        assertTrue(second.pressed(PAUSE));
+        assertFalse(first.pressed(PAUSE));
+        assertFalse(controls.disconnected);
+
+        devices.removeValue(usb, true);
+        controls.read(devices, true, false, 0);
+        assertTrue(controls.disconnected);
+        assertFalse(first.down(STRIKE));
+        assertSame(other, second.controller);
+        assertFalse(second.pressed(PAUSE));
+        devices.add(usb);
+        controls.read(devices, true, false, 0);
+        assertSame(usb, first.controller);
+        assertSame(other, second.controller);
+        assertFalse(controls.disconnected);
+    }
+
+    @Test public void lonePadBelongsToPlayerTwoAndKeyboardActivityCannotDisableIt() {
+        LocalControls controls = new LocalControls();
+        Array<Controller> devices = Array.with(usb);
+        controls.read(devices, false, false, 0);
+        assertSame(usb, controls.pad(0).controller);
+        axes[5] = 1;
+        controls.read(devices, true, true, 0);
+        controls.read(devices, true, true, 0);
+        assertFalse(controls.pad(0).connected());
+        assertTrue(controls.pad(1).down(STRIKE));
+        Controller other = device(new float[6], new boolean[15]);
+        devices.add(other);
+        controls.read(devices, true, true, 0);
+        assertSame(usb, controls.pad(1).controller);
+        assertSame(other, controls.pad(0).controller);
+    }
 
     @Test public void sticksFilterDriftAndAllowIndependentMovementAndAim() {
         axes[0] = axes[1] = 0.1f;

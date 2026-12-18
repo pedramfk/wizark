@@ -8,7 +8,34 @@ Defend five parts of the grove through 30 waves. Clear each group of enemies to 
 
 Use JDK 17 or newer for Gradle. From the project root, run `./gradlew lwjgl3:run` on macOS or Linux, or `gradlew.bat lwjgl3:run` on Windows.
 
-On the title screen, choose **New game** with Enter or A, **Tutorial** with T or Y, or **Load game** with L or X. Your single local save records the start of each wave and progress during breaks. Starting wave 1 replaces the previous run. In the tutorial, press Enter or D-pad up anytime to begin wave 1.
+On the title screen, choose **New game** with Enter or A, **Tutorial** with T or Y, **Load game** with L or X, or **Two players** with 2 or the L shoulder button. Solo and co-op have separate local saves. Each records the start of a wave and progress during breaks. Starting wave 1 replaces the save for that mode. In the tutorial, press Enter or D-pad up anytime to begin wave 1.
+
+### Two players on one computer
+
+Connect two Nintendo Switch Pro Controllers over USB. Open **Two players** and move either left stick to highlight its player. Each controller moves, aims and casts independently using the saved button layout. Either player can pause. Unplugging a controller pauses the match and keeps the other player's controller assigned.
+
+| Two players menu | Keyboard | Switch |
+| --- | --- | --- |
+| New co-op | Enter | A |
+| Versus | V | Y |
+| Load co-op | L | X |
+| Back | Esc | B |
+
+**Co-op** covers all 30 waves and endless play. Both wizards earn gold and sigils, then spend them separately. Only the player who opens a shop can buy from it. Potions go to the player who picks them up. Spells pass through teammates, but exploding barrels can hurt both of you. Stand inside a fallen teammate's ring for 1.6 seconds to revive them. Clearing a wave revives them too. The run ends when both wizards fall.
+
+**Versus** starts both wizards with 120 HP and the same spells and potions. Slam clears incoming bolts, and you can jump or dash to evade a hit. After a knockout, press A or Enter for a rematch, or Minus or H for the title. Duels leave both campaign saves untouched.
+
+The shared camera zooms out as you separate. P1 has a mint marker and P2 has a gold marker. With one controller, P1 uses WASD and the mouse and P2 uses the controller. With no controllers, P1 keeps WASD and the mouse and P2 uses the following keys. Press Esc to see both players' current controls.
+
+| P2 on a shared keyboard | Action |
+| --- | --- |
+| Arrow keys | Move. Aim automatically follows the nearest opponent |
+| J / K | Strike / dash |
+| U / I / O | Slam / beam / jump |
+| 8 / 9 | Health / mana potion |
+| L / P | Trade / supplies |
+
+### Keyboard and mouse
 
 | Control | Action |
 | --- | --- |
@@ -120,9 +147,7 @@ Useful Gradle tasks and flags:
 Note that most tasks that are not specific to a single project can be run with `name:` prefix, where the `name` should be replaced with the ID of a specific project.
 For example, `core:clean` removes `build` folder only from the `core` project.
 
-## TODO
-Now lets add some more waves, bosses, ability upgrades, skins, barrels that can explode, spawning of keys and chests, save mmode, tutorial round, and balance the game.
-
+## UPDATES
 - More waves:
   - Add 25 more waves.
   - After these now 30 waves, the player can choose to stay and continue with another wave.
@@ -185,19 +210,17 @@ Now lets add some more waves, bosses, ability upgrades, skins, barrels that can 
   - For example: Bloodlust can start at 15 %, then 30 %, and finally 50 %.
 - Everythimg should cost more (power ups, mana, skins, etc. ...), the game does not feel balanced at all.
 - The strike attack is maxed out early on and does not drain the mana at all.
-
 - Enable support for playing with another person:
   - Play against each other.
   - Play together against enemies.
   - Both players must be visible on camera.
   - Support for connecting and using 2 Nintendo Switch controllers.
-
-
 - Enable support for playing with another person:
   - Should only be sufficient to have the executable JAR file.
   - Play against each other on localhost.
   - Play together against enemies on localhost.
 
+## TODO
 - Make compatible with multiple controllers (ps 5, switch)
 - Once all waves are beaten, move to new map through portal
     - Give player time to acquire everything  first

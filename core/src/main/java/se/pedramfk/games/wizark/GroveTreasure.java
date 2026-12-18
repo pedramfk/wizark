@@ -87,17 +87,24 @@ final class GroveTreasure {
         nearChest = false;
     }
 
+    void prepareDuel() {
+        for (Vector2 coin : coins) tile(coin, null);
+        tile(state.key, null);
+        tile(state.chest, null);
+        state.key = state.chest = null;
+    }
+
     void reroll(Battle battle) {
         if (keyTile == null || chestTile == null) return;
         tile(state.key, null);
         tile(state.chest, null);
         // Keep a clear approach to both items and avoid the next wave's starting point.
         battle.collisions.refreshProps();
-        battle.paths.target(battle.hero);
+        battle.fighters[0].paths.target(battle.fighters[0].pos);
         state.chest = pickSpot(battle, 180, 1100, null);
         tile(state.chest, chestTile);
         battle.collisions.refreshProps();
-        battle.paths.target(battle.hero);
+        battle.fighters[0].paths.target(battle.fighters[0].pos);
         state.key = pickSpot(battle, 110, 800, state.chest);
         tile(state.key, keyTile);
         nearChest = false;
@@ -108,19 +115,19 @@ final class GroveTreasure {
         for (Vector2 point : state.barrels) tile(point, null);
         state.barrels.clear();
         for (Vector2 point : originalBarrels) {
-            if (point.dst2(battle.hero) < 48 * 48) continue;
+            if (point.dst2(battle.closest(point).pos) < 48 * 48) continue;
             tile(point, barrelTile);
             state.barrels.add(point);
         }
         battle.collisions.refreshProps();
-        battle.paths.target(battle.hero);
+        battle.fighters[0].paths.target(battle.fighters[0].pos);
         for (int i = 0; i < 2; i++) {
             Vector2 point = pickSpot(battle, 105, 235, null);
             if (point == null) break;
             tile(point, barrelTile);
             state.barrels.add(point);
             battle.collisions.refreshProps();
-            battle.paths.target(battle.hero);
+            battle.fighters[0].paths.target(battle.fighters[0].pos);
         }
     }
 
@@ -132,10 +139,10 @@ final class GroveTreasure {
             int x = index % layer.getWidth(), y = index / layer.getWidth();
             if (layer.getCell(x, y) != null) continue;
             Vector2 point = center(x, y);
-            float distance = point.dst(battle.hero);
+            float distance = point.dst(battle.closest(point).pos);
             if (distance < min || distance > max || (other != null && point.dst2(other) < 180 * 180)) continue;
             if (battle.spawnPoints.stream().anyMatch(spawn -> spawn.dst2(point) < 64 * 64)) continue;
-            if (originalBarrels.contains(point) || !battle.paths.reachable(point.x, point.y)) continue;
+            if (originalBarrels.contains(point) || !battle.fighters[0].paths.reachable(point.x, point.y)) continue;
             if (openApproach(battle, point)) return point;
         }
         return null;
@@ -158,40 +165,40 @@ final class GroveTreasure {
     }
 
     boolean update(Battle battle, GroveSound sound) {
-        RunState run = battle.run;
         boolean collected = false;
         for (Vector2 coin : coins) {
-            if (battle.hero.dst2(coin) >= 28 * 28 || state.collected.contains(coin)) continue;
+            if (battle.closest(coin).pos.dst2(coin) >= 28 * 28 || state.collected.contains(coin)) continue;
             state.collected.add(coin);
             tile(coin, null);
-            run.coins += 3;
+            battle.awardGold(3);
             collected = true;
             battle.popups.add(new Battle.Popup(coin, "+3", Icon.COIN));
             sound.play(Cue.COIN);
         }
-        if (state.key != null && battle.hero.dst2(state.key) < 28 * 28) {
+        if (state.key != null && battle.closest(state.key).pos.dst2(state.key) < 28 * 28) {
             tile(state.key, null);
             state.key = null;
             collected = true;
-            run.notice("Key found!  Seek the marked chest");
+            battle.run.notice("Key found!  Seek the marked chest");
             sound.play(Cue.BUY);
         }
-        boolean inReach = state.chest != null && battle.hero.dst2(state.chest) < 44 * 44;
+        Fighter opener = state.chest == null ? null : battle.closest(state.chest);
+        boolean inReach = opener != null && opener.pos.dst2(state.chest) < 44 * 44;
         if (inReach && state.key == null) {
             tile(state.chest, null);
             state.chest = null;
             battle.collisions.refreshProps();
-            reward(run);
+            reward(battle, opener.run);
             sound.play(Cue.BUY);
             collected = true;
         } else if (inReach && !nearChest) {
-            run.notice("Locked  /  Find the key on the map");
+            opener.run.notice("Locked  /  Find the key on the map");
         }
         nearChest = inReach;
         return collected;
     }
 
-    private void reward(RunState run) {
+    private void reward(Battle battle, RunState run) {
         int roll = MathUtils.random(2);
         if (roll == 0 && run.health < run.maxHealth) {
             int amount = Math.min(run.maxHealth - run.health, MathUtils.random(25, 65));
@@ -211,7 +218,7 @@ final class GroveTreasure {
             run.notice("Chest  /  Mana potions +" + amount);
         } else {
             int amount = MathUtils.random(18, 48);
-            run.coins += amount;
+            battle.awardGold(amount);
             run.notice("Chest  /  +" + amount + " gold");
         }
     }

@@ -1,14 +1,9 @@
 package se.pedramfk.games.wizark;
 
-import com.badlogic.gdx.Gdx;
-import com.badlogic.gdx.Input;
 import com.badlogic.gdx.Preferences;
 import com.badlogic.gdx.controllers.Controller;
 import com.badlogic.gdx.controllers.ControllerMapping;
-import com.badlogic.gdx.controllers.Controllers;
 import com.badlogic.gdx.math.Vector2;
-import com.badlogic.gdx.utils.Array;
-import com.badlogic.gdx.utils.GdxRuntimeException;
 
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -53,10 +48,9 @@ final class Gamepad {
     final Vector2 aim = new Vector2();
     private final EnumSet<Button> held = EnumSet.noneOf(Button.class);
     private final EnumSet<Button> previous = EnumSet.noneOf(Button.class);
-    private final EnumMap<Action, Button> bindings = new EnumMap<>(Action.class);
+    private final EnumMap<Action, Button> bindings;
     private Preferences preferences;
-    private Controller controller;
-    private boolean unavailable;
+    Controller controller;
     private int stickX, stickY;
     boolean active, disconnected;
     int selectedUpgrade;
@@ -64,7 +58,12 @@ final class Gamepad {
     private int shopSize = 4;
 
     Gamepad() {
+        bindings = new EnumMap<>(Action.class);
         resetBindings();
+    }
+
+    Gamepad(Gamepad layout) {
+        bindings = layout.bindings;
     }
 
     void loadBindings(Preferences preferences) {
@@ -125,29 +124,14 @@ final class Gamepad {
         return null;
     }
 
-    void poll(int choices) {
+    void read(Controller pad, boolean desktopInput, int choices) {
         shopSize = choices;
-        Controller current = null;
-        if (!unavailable) {
-            try {
-                Array<Controller> pads = Controllers.getControllers();
-                current = Controllers.getCurrent();
-                if (current == null && pads.size > 0) current = pads.first();
-            } catch (GdxRuntimeException | LinkageError error) {
-                unavailable = true;
-                Gdx.app.error("Wizark", "Gamepad unavailable. Keyboard and mouse are still enabled.", error);
-            }
-        }
-        Input input = Gdx.input;
-        boolean desktopInput = input.isKeyJustPressed(Input.Keys.ANY_KEY)
-                || input.isButtonJustPressed(Input.Buttons.LEFT) || input.isButtonJustPressed(Input.Buttons.RIGHT)
-                || input.getDeltaX() != 0 || input.getDeltaY() != 0;
-        read(current, desktopInput, choices > 0);
+        read(pad, desktopInput, choices > 0);
     }
 
     void read(Controller pad, boolean desktopInput, boolean shopping) {
         boolean changed = controller != pad;
-        disconnected = changed && active && controller != null && pad == null;
+        disconnected = changed && active && controller != null;
         controller = pad;
         previous.clear();
         if (!changed) previous.addAll(held);

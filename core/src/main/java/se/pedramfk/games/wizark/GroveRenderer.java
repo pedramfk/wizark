@@ -44,6 +44,7 @@ final class GroveRenderer implements Disposable {
     private static final Color VIOLET = Color.valueOf("e4b4ff");
     private static final Comparator<Foe> BY_DEPTH = Comparator.comparingDouble(f -> -f.pos.y);
     private final List<Foe> sorted = new ArrayList<>();
+    private final List<Fighter> wizards = new ArrayList<>(2);
     private final GroveArt art;
     private final SpriteBatch batch;
     private final BitmapFont numbers = new BitmapFont();
@@ -68,12 +69,11 @@ final class GroveRenderer implements Disposable {
         pixel = new TextureRegion(shapes, 192, 64, 1, 1);
     }
 
-    void draw(Battle battle, Player player, List<TiledMapTileMapObject> landmarks, OrthographicCamera camera,
-              Gamepad pad, LandmarkShops shops) {
+    void draw(Battle battle, Player[] players, List<TiledMapTileMapObject> landmarks, OrthographicCamera camera,
+              LocalControls controls, LandmarkShops shops) {
         time = battle.run.time;
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        Color spellColor = battle.run.staff == Upgrade.SOLAR ? GOLD : battle.run.staff == Upgrade.VOID ? VIOLET : CYAN;
         if (battle.treasure != null) {
             for (Vector2 barrel : battle.treasure.state.barrels) {
                 stroke(barrel.x - 9, barrel.y - 2, 0, 18, 4, RED, 0.9f);
@@ -92,48 +92,63 @@ final class GroveRenderer implements Disposable {
         for (Foe foe : battle.foes) {
             if (foe.windup > 0) chargeLane(foe);
         }
-        if (battle.slamTime > 0) {
-            float t = battle.slamTime / 0.34f;
-            float radius = battle.slamRadius();
-            circle(disc, battle.slamOrigin, radius, spellColor, t * 0.22f);
-            circle(ring, battle.slamOrigin, radius * (1 - t * t), spellColor, t);
-            circle(ring, battle.slamOrigin, radius, Color.WHITE, t);
+        wizards.clear();
+        for (Fighter fighter : battle.fighters) {
+            if (fighter.slamTime > 0) {
+                float t = fighter.slamTime / 0.34f;
+                float radius = fighter.slamRadius();
+                circle(disc, fighter.slamOrigin, radius, spellColor(fighter), t * 0.22f);
+                circle(ring, fighter.slamOrigin, radius * (1 - t * t), spellColor(fighter), t);
+                circle(ring, fighter.slamOrigin, radius, Color.WHITE, t);
+            }
+            if (fighter.run.frenzy > 0) circle(ring, fighter.pos, 20, GOLD, 0.8f);
+            if (battle.multiplayer()) {
+                Color color = fighter.index == 0 ? CYAN : GOLD;
+                float radius = fighter.alive() ? 16 : Battle.RESCUE_DISTANCE;
+                circle(disc, fighter.pos, radius, color, 0.14f);
+                circle(ring, fighter.pos, radius, color, 0.8f);
+            }
+            wizards.add(fighter);
         }
-        if (battle.run.frenzy > 0) circle(ring, battle.hero, 20, GOLD, 0.8f);
+        wizards.sort((a, b) -> Float.compare(b.pos.y, a.pos.y));
         sorted.clear();
         sorted.addAll(battle.foes);
         sorted.sort(BY_DEPTH);
         int next = 0;
-        boolean heroDrawn = false;
+        int nextWizard = 0;
         // The landmark list is static and already sorted from back to front.
         for (int i = 0; i <= landmarks.size(); i++) {
             TiledMapTileMapObject object = i < landmarks.size() ? landmarks.get(i) : null;
             float depth = object == null ? Float.NEGATIVE_INFINITY : object.getY();
             while (next < sorted.size() && sorted.get(next).pos.y >= depth) {
                 Foe foe = sorted.get(next++);
-                if (!heroDrawn && player.getY() > foe.pos.y) {
-                    wizard(player, battle.run);
-                    heroDrawn = true;
+                while (nextWizard < wizards.size() && wizards.get(nextWizard).pos.y > foe.pos.y) {
+                    Fighter fighter = wizards.get(nextWizard++);
+                    wizard(players[fighter.index], fighter.run);
                 }
                 enemy(foe);
             }
-            if (!heroDrawn && player.getY() > depth) {
-                wizard(player, battle.run);
-                heroDrawn = true;
+            while (nextWizard < wizards.size() && wizards.get(nextWizard).pos.y > depth) {
+                Fighter fighter = wizards.get(nextWizard++);
+                wizard(players[fighter.index], fighter.run);
             }
             if (object != null) landmark(object, battle);
         }
         atmosphere(battle.run.stage(), camera);
-        if (battle.celebration > 0) celebrate(battle.hero, battle.celebration);
+        if (battle.celebration > 0) {
+            for (Fighter fighter : wizards) celebrate(fighter.pos, battle.celebration);
+        }
         for (Foe foe : sorted) markers(foe, camera);
-        if (battle.beamTime > 0) {
-            float power = battle.run.channelTime > 0 ? 0.9f + 0.1f * MathUtils.sin(32 * time) : battle.beamTime / 0.28f;
-            float angle = MathUtils.atan2Deg360(battle.beamEnd.y - battle.spellOrigin.y,
-                    battle.beamEnd.x - battle.spellOrigin.x);
-            float radius = battle.beamRadius();
-            ray(battle.spellOrigin, angle, radius * 2, spellColor, power * 0.4f);
-            ray(battle.spellOrigin, angle, radius * 1.3f * power, spellColor, power);
-            ray(battle.spellOrigin, angle, radius * 0.6f * power, Color.WHITE, power);
+        for (Fighter fighter : wizards) {
+            if (fighter.beamTime <= 0) continue;
+            Color spellColor = spellColor(fighter);
+            float power = fighter.run.channelTime > 0 ? 0.9f + 0.1f * MathUtils.sin(32 * time) : fighter.beamTime / 0.28f;
+            float angle = MathUtils.atan2Deg360(fighter.beamEnd.y - fighter.spellOrigin.y,
+                    fighter.beamEnd.x - fighter.spellOrigin.x);
+            float radius = fighter.beamRadius();
+            ray(fighter.spellOrigin, angle, radius * 2, spellColor, power * 0.4f);
+            ray(fighter.spellOrigin, angle, radius * 1.3f * power, spellColor, power);
+            ray(fighter.spellOrigin, angle, radius * 0.6f * power, Color.WHITE, power);
         }
         for (Shot shot : battle.shots) {
             Icon icon = shot.icon;
@@ -150,21 +165,25 @@ final class GroveRenderer implements Disposable {
             }
             if (shot.hostile) centered(icon, shot.pos.x, shot.pos.y + 16);
             else {
-                float radius = 9 + battle.strikeRadius() * 0.65f;
+                Color spellColor = spellColor(shot.owner);
+                float radius = 9 + shot.owner.strikeRadius() * 0.65f;
                 if (spellColor != CYAN) circle(disc, shot.pos.x, shot.pos.y + 16, radius, spellColor, 0.85f);
                 batch.setColor(spellColor == CYAN ? Color.WHITE : spellColor);
                 batch.draw(art.get(BOLT, time), shot.pos.x - radius, shot.pos.y + 16 - radius, radius * 2, radius * 2);
                 batch.setColor(Color.WHITE);
             }
         }
-        if (pad.active && battle.run.mode == Mode.PLAYING) {
+        for (Fighter fighter : wizards) {
+            if (battle.run.mode != Mode.PLAYING || !fighter.alive()) continue;
+            if (!controls.pad(fighter.index).active && fighter.index == 0) continue;
             // The stick has no mouse pointer. Mark the bolt path just beyond the wand.
-            Vector2 direction = battle.run.channelTime > 0 ? battle.rayDirection : player.getAim();
+            Player player = players[fighter.index];
+            Vector2 direction = fighter.run.channelTime > 0 ? fighter.rayDirection : player.getAim();
             float x = player.getX() + direction.x * 53;
             float y = player.getY() + 16 + direction.y * 53;
             batch.setColor(INK);
             batch.draw(disc, x - 4, y - 4, 8, 8);
-            batch.setColor(CYAN);
+            batch.setColor(fighter.index == 0 ? CYAN : GOLD);
             batch.draw(disc, x - 2, y - 2, 4, 4);
             batch.setColor(Color.WHITE);
         }
@@ -183,17 +202,23 @@ final class GroveRenderer implements Disposable {
             numbers.setColor(pop.kind == EMBER ? RED : pop.kind == BOLT ? Color.WHITE : pop.kind == MANA ? CYAN : GOLD);
             numbers.draw(batch, pop.text, x, y, 0, Align.center, false);
         }
-        if (battle.run.mode == Mode.REST || battle.run.mode == Mode.PLAYING) {
-            Site nearby = shops.nearest(battle.hero);
-            if (battle.run.mode == Mode.REST) {
-                for (Site site : shops.sites) {
-                    if (site != nearby) sign(site, camera, null, "");
+        if (!battle.versus && (battle.run.mode == Mode.REST || battle.run.mode == Mode.PLAYING)) {
+            for (Site site : shops.sites) {
+                Fighter visitor = battle.closest(site.position);
+                if (shops.nearest(visitor.pos) == site) {
+                    sign(site, camera, visitor.pos, controls.label(visitor.index, Gamepad.Action.TRADE));
+                } else if (battle.run.mode == Mode.REST) {
+                    sign(site, camera, null, "");
                 }
             }
-            if (nearby != null) sign(nearby, camera, battle.hero, pad.active ? pad.label(Gamepad.Action.TRADE) : "F");
         }
         batch.setColor(Color.WHITE);
         batch.end();
+    }
+
+    private Color spellColor(Fighter fighter) {
+        if (fighter.run.staff == Upgrade.VOID) return VIOLET;
+        return fighter.run.staff == Upgrade.SOLAR ? GOLD : CYAN;
     }
 
     private void wall(Battle.Wall wall) {
@@ -303,7 +328,8 @@ final class GroveRenderer implements Disposable {
         boolean shield = run.has(Upgrade.AEGIS) && run.shieldCooldown <= 0;
         if (shield) circle(disc, x, y, 29, CYAN, 0.11f);
         if (danger > 0) circle(disc, x, y, 26, RED, danger * 0.24f);
-        if (run.invulnerable > 0 && (int) (run.invulnerable * 16) % 2 == 0) {
+        if (run.health == 0) tint(ICE, 0.57f);
+        else if (run.invulnerable > 0 && (int) (run.invulnerable * 16) % 2 == 0) {
             if (run.shieldCooldown > 0 && run.shieldCooldown > run.effect(Upgrade.AEGIS) - 0.6f) tint(CYAN, 0.88f);
             else batch.setColor(1, 0.55f, 0.55f, 0.75f);
         } else if (run.chilled > 0) {
@@ -327,7 +353,8 @@ final class GroveRenderer implements Disposable {
         float w = region.getRegionWidth() * object.getScaleX();
         float h = region.getRegionHeight() * object.getScaleY();
         float x = object.getX(), y = object.getY();
-        boolean obscures = covers(battle.hero, x, y, w, h);
+        boolean obscures = false;
+        for (Fighter fighter : wizards) obscures |= covers(fighter.pos, x, y, w, h);
         for (int i = 0; !obscures && i < sorted.size(); i++) {
             obscures = covers(sorted.get(i).pos, x, y, w, h);
         }
@@ -365,8 +392,8 @@ final class GroveRenderer implements Disposable {
     private void markers(Foe foe, OrthographicCamera camera) {
         float x = foe.pos.x, y = foe.pos.y + foe.kind.height;
         float dx = x - camera.position.x, dy = foe.pos.y + foe.kind.height * 0.5f - camera.position.y;
-        float halfW = camera.viewportWidth * 0.5f - 18;
-        float halfH = camera.viewportHeight * 0.5f - 68;
+        float halfW = camera.viewportWidth * camera.zoom * 0.5f - 18;
+        float halfH = camera.viewportHeight * camera.zoom * 0.5f - 68;
         float ratio = Math.max(Math.abs(dx) / halfW, Math.abs(dy) / halfH);
         if (ratio > 1 && (Math.abs(dx) > halfW || Math.abs(dy) > halfH + foe.kind.height / 2f)) {
             float px = camera.position.x + dx / ratio, py = camera.position.y + dy / ratio;
@@ -393,12 +420,12 @@ final class GroveRenderer implements Disposable {
         int keyWidth = Math.max(20, shortcut.length() * 8 + 5);
         float width = near ? 86 + keyWidth : 74;
         Color edge = near ? MINT : GOLD;
-        if (!near && (Math.abs(x - camera.position.x) > camera.viewportWidth / 2 - width / 2
-                || Math.abs(y - camera.position.y) > camera.viewportHeight / 2 - 100)) return;
+        if (!near && (Math.abs(x - camera.position.x) > camera.viewportWidth * camera.zoom / 2 - width / 2
+                || Math.abs(y - camera.position.y) > camera.viewportHeight * camera.zoom / 2 - 100)) return;
         if (near) {
             // Keep the key prompt visible when the building's roof is under the HUD.
-            y = Math.max(y, visitor.y + 64);
-            if (y > camera.position.y + camera.viewportHeight / 2 - 112) y = visitor.y - 28;
+            y = Math.max(y, visitor.y + (wizards.size() > 1 ? 60 + 35 * camera.zoom : 64));
+            if (y > camera.position.y + camera.viewportHeight * camera.zoom / 2 - 112) y = visitor.y - 28;
         }
         float left = x - width / 2;
         batch.setColor(INK);
@@ -429,7 +456,7 @@ final class GroveRenderer implements Disposable {
             case 5: hue = VIOLET; drift = 16; break;
             default: hue = GOLD; drift = 7;
         }
-        float w = camera.viewportWidth, h = camera.viewportHeight;
+        float w = camera.viewportWidth * camera.zoom, h = camera.viewportHeight * camera.zoom;
         int count = stage.location == 4 ? 90 : 24;
         for (int i = 0; i < count; i++) {
             float phase = time * (1 + (i % 3) * 0.4f) + i * 19;
