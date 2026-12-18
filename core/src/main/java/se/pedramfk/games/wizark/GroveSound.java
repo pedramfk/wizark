@@ -8,9 +8,23 @@ import com.badlogic.gdx.utils.TimeUtils;
 
 import java.util.EnumMap;
 import java.util.Locale;
+import java.util.concurrent.ThreadLocalRandom;
 
 final class GroveSound implements Disposable {
-    enum Cue { BOLT, DASH, SLAM, BEAM, JUMP, HIT, HURT, COIN, POTION, BUY, WAVE, WIN, LOSE, BOSS, CLEAR, SHIELD }
+    enum Cue {
+        BOLT(true), DASH(true), SLAM(true), BEAM(true), HIT(true), HURT(true), SHIELD(true),
+        JUMP, COIN, POTION, BUY, WAVE, WIN, LOSE, BOSS, CLEAR;
+
+        final boolean varyPitch;
+
+        Cue() {
+            this(false);
+        }
+
+        Cue(boolean varyPitch) {
+            this.varyPitch = varyPitch;
+        }
+    }
 
     private final EnumMap<Cue, Sound> sounds = new EnumMap<>(Cue.class);
     private final long[] lastPlayed = new long[Cue.values().length];
@@ -36,7 +50,8 @@ final class GroveSound implements Disposable {
         long now = TimeUtils.millis();
         if (now - lastPlayed[cue.ordinal()] < 55L) return;
         lastPlayed[cue.ordinal()] = now;
-        sound.play(0.7f);
+        float pitch = cue.varyPitch ? (float) ThreadLocalRandom.current().nextDouble(0.88, 1.12) : 1f;
+        sound.play(0.7f, pitch, 0f);
     }
 
     @Override

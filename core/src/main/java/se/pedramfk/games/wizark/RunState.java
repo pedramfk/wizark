@@ -4,7 +4,16 @@ import com.badlogic.gdx.math.MathUtils;
 
 /** Stats and purchases last for one attempt at the grove. */
 public final class RunState {
-    enum Mode { READY, PLAYING, REST, SHOP, PAUSED, WON, LOST }
+
+    enum Mode { 
+        READY, 
+        PLAYING, 
+        REST, 
+        SHOP, 
+        PAUSED, 
+        WON, 
+        LOST 
+    }
 
     public enum Ability {
         BOLT("Q", "Bolt", 0, 0.32f),
@@ -25,6 +34,7 @@ public final class RunState {
     }
 
     enum Upgrade {
+
         POWER("Power", "+4 spell damage"),
         HEART("Heart", "+25 max HP & heal"),
         FOCUS("Focus", "+25 mana & +4 regen/s"),
@@ -62,9 +72,11 @@ public final class RunState {
             this.maxLevel = maxLevel;
             baseCost = cost;
         }
+
     }
 
     enum Shop {
+
         SUPPLIES("Supplies", Upgrade.POWER, Upgrade.HEART, Upgrade.FOCUS, Upgrade.HASTE),
         COTTAGE("Cottage", Upgrade.AEGIS, Upgrade.LIFE, Upgrade.ARMOR, Upgrade.PHOENIX),
         BAZAAR("Bazaar", Upgrade.PRISM, Upgrade.FORK, Upgrade.FOURTH, Upgrade.EXECUTE),
@@ -77,6 +89,7 @@ public final class RunState {
             this.title = title;
             this.stock = stock;
         }
+
     }
 
     private static final Stage[] STAGES = Stage.values();
@@ -254,4 +267,5 @@ public final class RunState {
         }
         return true;
     }
+    
 }
