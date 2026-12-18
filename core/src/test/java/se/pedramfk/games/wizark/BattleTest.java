@@ -74,27 +74,73 @@ public class BattleTest {
         assertTrue(player.beamTime > 0);
     }
 
+    @Test public void beamFollowsTheLastStrikeWhenCastWhileMoving() {
+        Vector2 forward = new Vector2(1, 0);
+        Vector2 backward = new Vector2(-1, 0);
+        Battle.Foe behind = enemy(-100, 0, 60), ahead = enemy(120, 0, 60);
+        assertTrue(player.cast(Ability.BOLT, backward));
+        player.moveHero(550, 512, false, forward, false);
+        assertTrue(player.cast(Ability.BEAM, forward, true));
+
+        assertEquals(backward, player.rayDirection);
+        ticks(4);
+        assertEquals(0, behind.health);
+        assertEquals(60, ahead.health);
+
+        run.advance(6);
+        assertTrue(player.cast(Ability.BEAM, forward));
+        assertEquals(forward, player.rayDirection);
+    }
+
     @Test public void sunrayTurnsGraduallyOnlyWhileHeldAndConsumesMana() {
         run.sigils = 1;
         assertTrue(run.buy(Upgrade.CHANNEL));
-        player.moveHero(512, 512, false, Vector2.X, true);
-        assertTrue(player.cast(Ability.BEAM, Vector2.X));
+        assertTrue(player.cast(Ability.BOLT, Vector2.X));
+        player.moveHero(512, 512, false, Vector2.Zero, true);
+        assertTrue(player.cast(Ability.BEAM, Vector2.Y, true));
         ticks(4);
         assertTrue(run.channelTime > 0);
+        assertTrue(player.sunrayBeam);
+        assertTrue(battle.shake > 0);
+        ticks(2);
+        assertEquals(0, player.rayDirection.angleDeg(), 0.1f);
         float initial = run.mana;
         player.moveHero(512, 512, false, Vector2.Y, true);
         ticks(5);
-        assertEquals(28.75f, player.rayDirection.angleDeg(), 0.1f);
+        assertEquals(10.5f, player.rayDirection.angleDeg(), 0.1f);
         assertEquals(initial - RunState.CHANNEL_DRAIN, run.mana, 0.01f);
         player.moveHero(512, 512, false, Vector2.Y, false);
         ticks(1);
         assertEquals(0, run.channelTime, 0);
+        assertEquals(Fighter.BEAM_FADE, player.beamTime, 0.001f);
         assertFalse(player.cast(Ability.BEAM, Vector2.X));
         run.advance(6);
         assertTrue(player.cast(Ability.BEAM, Vector2.X));
         ticks(4);
         assertEquals(0, run.channelTime, 0);
+        assertFalse(player.sunrayBeam);
         assertTrue(player.beamTime > 0);
+    }
+
+    @Test public void sunrayLeavesSparksOnlyOnTargetsItHits() {
+        run.sigils = 1;
+        assertTrue(run.buy(Upgrade.CHANNEL));
+        Battle.Foe hit = enemy(180, 0, 100), missed = enemy(130, 65, 100);
+        hit.stun = missed.stun = 2;
+        Vector2 impactPoint = hit.pos.cpy();
+        player.moveHero(512, 512, false, Vector2.X, true);
+        assertTrue(player.cast(Ability.BEAM, Vector2.X));
+        ticks(2);
+        assertTrue(player.sunrayCharge() > 0);
+        assertTrue(player.sunrayImpacts.isEmpty());
+        ticks(2);
+        assertEquals(1, player.sunrayImpacts.size());
+        assertEquals(impactPoint, player.sunrayImpacts.get(0).pos);
+        assertEquals(28, hit.health);
+        assertEquals(100, missed.health);
+        player.moveHero(512, 512, false, Vector2.X, false);
+        ticks(7);
+        assertTrue(player.sunrayImpacts.isEmpty());
     }
 
     @Test public void bloodlustScalesAndSustainedStrikesDrainEvenWithMaxFocus() {

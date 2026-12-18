@@ -66,7 +66,7 @@ public final class Player {
     private boolean movingToTarget;
     private boolean moving;
     private boolean vaultAvailable, channeling;
-    private float fallOffset;
+    private final Vector2 fallOffset = new Vector2();
     private Upgrade robe = Upgrade.CLOAK, staff = Upgrade.STAFF;
     private TextureRegion[][] activeActionFrames;
 
@@ -115,7 +115,7 @@ public final class Player {
     public void stop() {
         moving = movingToTarget = false;
         channeling = vaultAvailable = false;
-        fallOffset = 0;
+        fallOffset.setZero();
         activeActionFrames = null;
         locomotionTime = actionTime = 0;
     }
@@ -148,7 +148,7 @@ public final class Player {
     public void update(float delta, OrthographicCamera camera, Vector2 stickMove, Vector2 stickAim,
                        float speedMultiplier, boolean useArrows) {
         boolean wasMoving = moving;
-        fallOffset = Math.max(0, fallOffset - delta * 340f);
+        fallOffset.setLength(Math.max(0, fallOffset.len() - delta * 340f));
         moving = false;
         if (stickMove != null) {
             movingToTarget = false;
@@ -219,7 +219,8 @@ public final class Player {
         }
         // Use the movement that survived collisions, including sliding along walls.
         movement.set(position.x - fromX, position.y - fromY);
-        if (activeActionFrames == strikeFrames) setFacing(aim.x, aim.y);
+        if (striking()) setFacing(aim.x, aim.y);
+        else if (moving) setFacing(movement.x, movement.y);
 
         if (wasMoving == moving) {
             locomotionTime += delta;
@@ -247,8 +248,8 @@ public final class Player {
             frames = idleFrames;
             frame = getFrameAtTime(locomotionTime, idleFrameDurations);
         }
-        batch.draw(frames[facing][frame], position.x - FRAME_SIZE * 0.5f,
-                position.y + fallOffset - PLAYER_PIVOT_FROM_BOTTOM, FRAME_SIZE, FRAME_SIZE);
+        batch.draw(frames[facing][frame], position.x + fallOffset.x - FRAME_SIZE * 0.5f,
+                position.y + fallOffset.y - PLAYER_PIVOT_FROM_BOTTOM, FRAME_SIZE, FRAME_SIZE);
     }
 
     public float getX() {
@@ -263,6 +264,10 @@ public final class Player {
         return activeActionFrames == jumpFrames;
     }
 
+    public boolean striking() {
+        return activeActionFrames == strikeFrames;
+    }
+
     public boolean evading() {
         return activeActionFrames == dashFrames || (jumping() && actionTime >= 0.16f && actionTime < 0.52f);
     }
@@ -272,10 +277,10 @@ public final class Player {
     }
 
     private boolean move(Vector2 delta) {
-        float startY = position.y;
+        float startX = position.x, startY = position.y;
         if (vaultAvailable && jumping() && evading() && collisions.jumpDown(position, delta)) {
             vaultAvailable = false;
-            fallOffset = startY - position.y;
+            fallOffset.set(startX - position.x, startY - position.y);
             return true;
         }
         return collisions.move(position, delta);
@@ -296,8 +301,8 @@ public final class Player {
         return activeActionFrames == dashFrames;
     }
 
-    public void cast(Ability spell) {
-        setFacing(aim.x, aim.y);
+    public void cast(Ability spell, Vector2 direction) {
+        setFacing(direction.x, direction.y);
         switch (spell) {
             case BOLT: startAction(strikeFrames); break;
             case DASH: startAction(dashFrames); break;
@@ -324,7 +329,7 @@ public final class Player {
         float y = mapHeight <= camera.viewportHeight ? mapHeight * 0.5f
                 : Math.max(halfHeight, Math.min(mapHeight - halfHeight, position.y));
         y = Math.max(position.y - halfHeight + 136, Math.min(position.y + halfHeight - 92, y));
-        camera.position.set(x, y + fallOffset, 0f);
+        camera.position.set(x + fallOffset.x, y + fallOffset.y, 0f);
         camera.update();
     }
 
@@ -413,4 +418,5 @@ public final class Player {
         }
         return durations.length - 1;
     }
+    
 }

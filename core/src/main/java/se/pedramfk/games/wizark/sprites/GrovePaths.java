@@ -129,14 +129,10 @@ public final class GrovePaths {
     }
 
     private boolean clear(float ax, float ay, float bx, float by) {
-        float dx = bx - ax, dy = by - ay;
         for (Rectangle box : map.obstacles) {
-            if (Math.max(ax, bx) <= box.x || Math.min(ax, bx) >= box.x + box.width
-                    || Math.max(ay, by) <= box.y || Math.min(ay, by) >= box.y + box.height) continue;
-            // Project the box onto the segment normal. Contacts along an edge are passable.
-            float cross = (box.x + box.width / 2 - ax) * dy - (box.y + box.height / 2 - ay) * dx;
-            if (Math.abs(cross) * 2 <= Math.abs(dx) * box.height + Math.abs(dy) * box.width) return false;
+            if (CollisionMap.crosses(ax, ay, bx, by, box)) return false;
         }
         return true;
     }
+
 }

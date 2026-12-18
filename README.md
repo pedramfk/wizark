@@ -104,7 +104,7 @@ Power has six ranks. Heart, Focus and Haste each have four. Prices rise with eac
 | Camp tent | Buy robes and staff skins independently. Re-equip owned items for free during the run. |
 | Sentinel | Spend one sigil earned every five victories on Sunray, Quake, Impact, Comet or Vault. Unspent sigils carry over. |
 
-Sunray roots you for up to 2.4 seconds while you steer the beam. It costs 42 MP to cast and another 35 MP per second while held. Release to stop. Quake enlarges and strengthens Slam, Impact stuns enemies in your dash path, and Comet increases strike radius and mana cost. Vault lets you jump down a clear bank while moving south. Water and obstacles block the landing.
+Sunray roots you for up to 2.4 seconds while you steer the beam. It costs 42 MP to cast and another 35 MP per second while held. Release to stop. Quake enlarges and strengthens Slam, Impact stuns enemies in your dash path, and Comet increases strike radius and mana cost. With Vault, jump and move from the high side of a bank toward clear lower ground. Water and obstacles block the landing.
 
 ## Tactics
 

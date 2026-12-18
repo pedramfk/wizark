@@ -27,6 +27,7 @@ public class GamepadTest {
         return (Controller) Proxy.newProxyInstance(Controller.class.getClassLoader(),
             new Class<?>[]{Controller.class}, (proxy, method, args) -> {
                 switch (method.getName()) {
+                    case "getName": return "Nintendo Switch Pro Controller";
                     case "getMapping": return mapping;
                     case "getAxisCount": return axes.length;
                     case "getAxis": return axes[(int) args[0]];

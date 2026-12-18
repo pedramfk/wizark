@@ -18,6 +18,7 @@ import static se.pedramfk.games.wizark.GroveArt.Icon.*;
 
 /** One run. Positions are ground coordinates, including the paths of flying spells. */
 final class Battle {
+
     static final float SLAM_RADIUS = 109, BEAM_LENGTH = 530;
     static final float BLAST_RADIUS = 66;
     static final float RESCUE_DISTANCE = 54, RESCUE_TIME = 1.6f;
@@ -147,7 +148,7 @@ final class Battle {
     }
 
     Battle(CollisionMap collisions, GrovePaths paths, GroveSound sound, float x, float y,
-           RunState run, RunState partner, boolean versus) {
+        RunState run, RunState partner, boolean versus) {
         // The first run also owns the shared wave, boss and menu state.
         this.run = run;
         this.collisions = collisions;
@@ -313,7 +314,7 @@ final class Battle {
         sound.play(Cue.SLAM);
         shake = 4;
         for (Fighter fighter : fighters) {
-            if (fighter.pos.dst(center) <= BLAST_RADIUS) fighter.hurt(16);
+            if (fighter.pos.dst(center) <= BLAST_RADIUS) fighter.hurt(16, owner);
         }
         for (Foe foe : foes) {
             if (foe.summon <= 0 && foe.pos.dst(center) <= BLAST_RADIUS + foe.radius()) hit(owner, foe, 75 + owner.run.damage * 2);
@@ -333,6 +334,7 @@ final class Battle {
         for (int i = popups.size() - 1; i >= 0; i--) {
             if ((popups.get(i).life -= dt) <= 0) popups.remove(i);
         }
+        for (Fighter fighter : fighters) fighter.sunrayImpacts.removeIf(impact -> (impact.life -= dt) <= 0);
     }
 
     void update(float dt) {
@@ -354,8 +356,16 @@ final class Battle {
             }
         }
         shake = Math.max(0, shake - dt * 23);
+        
         agePopups(dt);
-        for (Fighter fighter : fighters) fighter.advanceSpells(dt);
+        for (Fighter fighter : fighters) {
+            fighter.advanceSpells(dt);
+
+
+
+
+        }
+
         if (versus) {
             moveShots(dt);
             if (!fighters[0].alive() || !fighters[1].alive()) {
@@ -473,7 +483,7 @@ final class Battle {
                 return true;
             }
         }
-        if (victim != null) victim.hurt(shot.damage);
+        if (victim != null) victim.hurt(shot.damage, shot.owner);
         else if (target != null) hit(shot.owner, target, shot.damage);
         return victim != null || target != null;
     }
@@ -515,9 +525,11 @@ final class Battle {
     }
 
     void hit(Fighter owner, Foe foe, int damage) {
+        
         if (foe.health <= 0) return;
         boolean alreadyEnraged = foe.enraged();
         if (foe.health * 10 <= foe.maxHealth * 3) damage += Math.round(damage * owner.run.effect(Upgrade.EXECUTE) / 100f);
+        owner.rumble.hitDealt(Math.min(foe.health, damage));
         foe.health = Math.max(0, foe.health - damage);
         foe.flash = 0.115f;
         shake = Math.max(shake, foe.health == 0 ? 2.4f : 1.6f);

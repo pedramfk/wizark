@@ -10,9 +10,10 @@ import java.util.EnumSet;
 
 import static se.pedramfk.games.wizark.Gamepad.Button.*;
 
-/** A single snapshot per frame, shared by gameplay and menus. */
 final class Gamepad {
+
     enum Button {
+
         A("A"), B("B"), X("X"), Y("Y"), L("L"), R("R"), ZL("ZL"), ZR("ZR"),
         PLUS("+"), MINUS("-"), LEFT("D-L"), RIGHT("D-R"), DOWN("D-Dn"), UP("D-Up"), L3("L3"), R3("R3");
 
@@ -21,9 +22,11 @@ final class Gamepad {
         Button(String label) {
             this.label = label;
         }
+
     }
 
     enum Action {
+
         STRIKE("Strike", ZR), DASH("Dash", ZL), SLAM("Slam", L), BEAM("Beam", R),
         JUMP("Jump", B), STRIKE_ALT("Strike (alternate)", Y), DASH_ALT("Dash (alternate)", X),
         HEAL("Health potion", LEFT), MANA("Mana potion", RIGHT), TRADE("Trade", A),
@@ -36,6 +39,7 @@ final class Gamepad {
             this.label = label;
             this.defaultButton = defaultButton;
         }
+
     }
 
     static final Action[] ACTIONS = Action.values();
@@ -52,7 +56,7 @@ final class Gamepad {
     private Preferences preferences;
     Controller controller;
     private int stickX, stickY;
-    boolean active, disconnected;
+    boolean active, disconnected, aiming;
     int selectedUpgrade;
 
     private int shopSize = 4;
@@ -124,26 +128,11 @@ final class Gamepad {
         return null;
     }
 
-    void read(Controller pad, boolean desktopInput, int choices) {
-        shopSize = choices;
-        read(pad, desktopInput, choices > 0);
+    static boolean isPlaystationController(Controller pad) {
+        return pad.getName().toLowerCase().trim().startsWith("ps");
     }
 
-    void read(Controller pad, boolean desktopInput, boolean shopping) {
-        boolean changed = controller != pad;
-        disconnected = changed && active && controller != null;
-        controller = pad;
-        previous.clear();
-        if (!changed) previous.addAll(held);
-        held.clear();
-        move.setZero();
-        aim.setZero();
-        if (changed) stickX = stickY = 0;
-        if (pad == null) {
-            active = false;
-            return;
-        }
-
+    void createSwitchMapping(Controller pad) {
         ControllerMapping m = pad.getMapping();
         stick(move, m.axisLeftX, m.axisLeftY);
         stick(aim, m.axisRightX, m.axisRightY);
@@ -163,6 +152,82 @@ final class Gamepad {
         button(Button.UP, m.buttonDpadUp);
         if (trigger(m.buttonL2, ZL_AXIS)) held.add(Button.ZL);
         if (trigger(m.buttonR2, ZR_AXIS)) held.add(Button.ZR);
+    }
+
+    void createPsMapping(Controller pad) {
+        ControllerMapping m = pad.getMapping();
+        stick(move, m.axisLeftX, m.axisLeftY);
+        stick(aim, m.axisRightX, m.axisRightY);
+        
+        button(Button.A, m.buttonA);
+        
+        //button(Button.B, m.buttonB);
+        button(Button.B, m.buttonX);
+
+        button(Button.Y, m.buttonY);
+        button(Button.X, m.buttonX);
+        button(Button.L, m.buttonL1);
+        button(Button.R, m.buttonR1);
+        button(Button.L3, m.buttonLeftStick);
+        button(Button.R3, m.buttonRightStick);
+        button(Button.PLUS, m.buttonStart);
+        button(Button.MINUS, m.buttonBack);
+        button(Button.LEFT, m.buttonDpadLeft);
+        button(Button.RIGHT, m.buttonDpadRight);
+        button(Button.DOWN, m.buttonDpadDown);
+        button(Button.UP, m.buttonDpadUp);
+        if (trigger(m.buttonL2, ZL_AXIS)) held.add(Button.ZL);
+        if (trigger(m.buttonR2, ZR_AXIS)) held.add(Button.ZR);
+    }
+
+    void read(Controller pad, boolean desktopInput, int choices) {
+        shopSize = choices;
+        read(pad, desktopInput, choices > 0);
+    }
+
+    void read(Controller pad, boolean desktopInput, boolean shopping) {
+        boolean changed = controller != pad;
+        disconnected = changed && active && controller != null;
+        controller = pad;
+        previous.clear();
+        if (!changed) previous.addAll(held);
+        held.clear();
+        move.setZero();
+        aim.setZero();
+        aiming = false;
+        if (changed) stickX = stickY = 0;
+        if (pad == null) {
+            active = false;
+            return;
+        }
+
+        //System.out.println(pad.getName());
+
+        //ControllerMapping m = pad.getMapping();
+        //stick(move, m.axisLeftX, m.axisLeftY);
+        //stick(aim, m.axisRightX, m.axisRightY);
+        //button(Button.A, m.buttonA);
+        //button(Button.B, m.buttonB);
+        //button(Button.Y, m.buttonY);
+        //button(Button.X, m.buttonX);
+        //button(Button.L, m.buttonL1);
+        //button(Button.R, m.buttonR1);
+        //button(Button.L3, m.buttonLeftStick);
+        //button(Button.R3, m.buttonRightStick);
+        //button(Button.PLUS, m.buttonStart);
+        //button(Button.MINUS, m.buttonBack);
+        //button(Button.LEFT, m.buttonDpadLeft);
+        //button(Button.RIGHT, m.buttonDpadRight);
+        //button(Button.DOWN, m.buttonDpadDown);
+        //button(Button.UP, m.buttonDpadUp);
+        //if (trigger(m.buttonL2, ZL_AXIS)) held.add(Button.ZL);
+        //if (trigger(m.buttonR2, ZR_AXIS)) held.add(Button.ZR);
+
+        if (isPlaystationController(pad)) {
+            createPsMapping(pad);
+        } else {
+            createSwitchMapping(pad);
+        }
 
         if (!previous.containsAll(held)) active = true;
         else if (desktopInput) active = false;
@@ -182,7 +247,8 @@ final class Gamepad {
         }
         stickX = x;
         stickY = y;
-        if (aim.isZero()) aim.set(move);
+        aiming = !aim.isZero();
+        if (!aiming) aim.set(move);
         aim.nor();
     }
 

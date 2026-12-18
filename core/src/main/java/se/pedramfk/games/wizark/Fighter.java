@@ -12,6 +12,7 @@ import se.pedramfk.games.wizark.RunState.Upgrade;
 import se.pedramfk.games.wizark.sprites.GrovePaths;
 
 import java.util.ArrayList;
+import java.util.List;
 
 import static se.pedramfk.games.wizark.Battle.BEAM_LENGTH;
 import static se.pedramfk.games.wizark.Battle.SLAM_RADIUS;
@@ -19,21 +20,41 @@ import static se.pedramfk.games.wizark.GroveArt.Icon.*;
 
 /** Per-wizard combat state, independent of the sprite and input device. */
 final class Fighter {
-    private static final float CHANNEL_TURN_SPEED = 115;
+    private static final float CHANNEL_TURN_SPEED = 42; // Degrees per second.
+    private static final float BEAM_WINDUP = 0.165f;
+    static final float BEAM_FADE = 0.28f;
+
+    static final class SunrayImpact {
+        static final float DURATION = 0.28f;
+        final Vector2 pos;
+        final float angle;
+        float life = DURATION;
+
+        SunrayImpact(Vector2 pos, float angle) {
+            this.pos = pos.cpy();
+            this.angle = angle;
+        }
+    }
+
     private final Battle battle;
     final RunState run;
     final GrovePaths paths;
     final int index;
+    final ControllerRumble rumble = new ControllerRumble();
     final Vector2 pos = new Vector2();
     final Vector2 spellOrigin = new Vector2(), beamEnd = new Vector2(), slamOrigin = new Vector2();
     final Vector2 rayDirection = new Vector2();
+    final List<SunrayImpact> sunrayImpacts = new ArrayList<>();
+    private final Vector2 slamCastOrigin = new Vector2();
     private final Vector2 aimTarget = new Vector2(), dashStart = new Vector2();
+    private final Vector2 strikeDirection = new Vector2();
     private int volleys;
     private float spellDelay, echoDelay, rayTick;
     private Ability charging;
     private boolean dashing, beamHeld;
-    boolean dodging;
+    boolean dodging, sunrayBeam;
     float beamTime, slamTime, rescue;
+    //boolean hurt;
 
     Fighter(Battle battle, int index, RunState run, GrovePaths paths, float x, float y) {
         this.battle = battle;
@@ -58,10 +79,15 @@ final class Fighter {
     }
 
     boolean cast(Ability spell, Vector2 aim) {
+        return cast(spell, aim, false);
+    }
+
+    boolean cast(Ability spell, Vector2 aim, boolean continuingStrike) {
         if (!alive() || battle.countdown > 0 || charging != null || !run.cast(spell)) return false;
         if (run.tutorial && run.lesson == 1 + spell.ordinal()) run.lesson++;
         switch (spell) {
             case BOLT:
+                strikeDirection.set(aim);
                 volleys++;
                 int damage = run.damage;
                 if (volleys % 4 == 0) damage += Math.round(damage * run.effect(Upgrade.FOURTH) / 100f);
@@ -82,13 +108,19 @@ final class Fighter {
                 battle.sound.play(Cue.DASH);
                 break;
             case SLAM:
+                // Match the impact frame in the slam animation.
+                charging = spell;
+                slamCastOrigin.set(pos);
+                spellDelay = 0.22f;
+                break;
             case BEAM:
                 charging = spell;
                 spellOrigin.set(pos);
-                rayDirection.set(aim);
-                beamEnd.set(pos).mulAdd(aim, BEAM_LENGTH);
-                // Match the slam impact and beam emission frames in the wizard strips.
-                spellDelay = spell == Ability.SLAM ? 0.22f : 0.165f;
+                boolean followStrike = continuingStrike && !strikeDirection.isZero();
+                rayDirection.set(followStrike ? strikeDirection : aim);
+                beamEnd.set(pos).mulAdd(rayDirection, BEAM_LENGTH);
+                beamTime = 0;
+                spellDelay = BEAM_WINDUP;
                 break;
         }
         return true;
@@ -110,18 +142,26 @@ final class Fighter {
         return 6 * run.level(Upgrade.WIDE);
     }
 
+    float sunrayCharge() {
+        if (charging != Ability.BEAM || !run.has(Upgrade.CHANNEL) || !beamHeld) return 0;
+        return 1 - spellDelay / BEAM_WINDUP;
+    }
+
     private void release() {
         boolean slam = charging == Ability.SLAM;
         charging = null;
         if (slam) {
-            slamOrigin.set(spellOrigin);
+            slamOrigin.set(slamCastOrigin);
             shockwave(1f);
             if (run.has(Upgrade.ECHO)) echoDelay = 0.6f;
             return;
         }
-        if (run.has(Upgrade.CHANNEL) && beamHeld) {
+        sunrayBeam = run.has(Upgrade.CHANNEL) && beamHeld;
+        if (sunrayBeam) {
             run.channelTime = RunState.CHANNEL_SECONDS;
             rayTick = 0.2f;
+            battle.shake = Math.max(battle.shake, 4.2f);
+            rumble.pulse(0.36f, 0.15f);
         } else {
             battle.sound.play(Cue.BEAM);
         }
@@ -130,14 +170,20 @@ final class Fighter {
 
     private void channel(float dt) {
         run.channelTime = beamHeld ? Math.max(0, run.channelTime - dt) : 0;
-        if (run.channelTime <= 0) return;
-        float angle = MathUtils.atan2(rayDirection.crs(aimTarget), rayDirection.dot(aimTarget)) * MathUtils.radiansToDegrees;
-        float limit = CHANNEL_TURN_SPEED * dt;
-        rayDirection.rotateDeg(MathUtils.clamp(angle, -limit, limit));
-        beamEnd.set(spellOrigin).mulAdd(rayDirection, BEAM_LENGTH);
+        if (run.channelTime <= 0) {
+            beamTime = BEAM_FADE;
+            return;
+        }
+        if (!aimTarget.isZero()) {
+            float angle = MathUtils.atan2(rayDirection.crs(aimTarget), rayDirection.dot(aimTarget)) * MathUtils.radiansToDegrees;
+            float limit = CHANNEL_TURN_SPEED * dt;
+            rayDirection.rotateDeg(MathUtils.clamp(angle, -limit, limit));
+            beamEnd.set(spellOrigin).mulAdd(rayDirection, BEAM_LENGTH);
+        }
         if ((rayTick -= dt) > 0) return;
         if (run.mana < RunState.CHANNEL_DRAIN) {
             run.channelTime = 0;
+            beamTime = BEAM_FADE;
             run.notice("Beam depleted  /  Drink mana");
             return;
         }
@@ -148,17 +194,18 @@ final class Fighter {
     }
 
     private void fireBeam(int damage) {
-        beamTime = 0.28f;
+        beamTime = BEAM_FADE;
         if (battle.versus) {
             Fighter rival = battle.other(this);
             if (Intersector.distanceSegmentPoint(spellOrigin, beamEnd, rival.pos) < 11 + beamRadius()) {
                 // A duel beam hits for 2.5 strikes. The campaign beam hits for four.
-                rival.hurt(Math.round(damage * 0.625f));
+                if (rival.hurt(Math.round(damage * 0.625f), this) && sunrayBeam) markSunrayImpact(rival.pos);
             }
         }
         for (Foe foe : battle.foes) {
             if (foe.summon <= 0 && foe.health > 0 &&
                     Intersector.distanceSegmentPoint(spellOrigin, beamEnd, foe.pos) < foe.radius() + beamRadius()) {
+                if (sunrayBeam) markSunrayImpact(foe.pos);
                 battle.hit(this, foe, damage);
             }
         }
@@ -169,8 +216,13 @@ final class Fighter {
         }
     }
 
+    private void markSunrayImpact(Vector2 position) {
+        sunrayImpacts.add(new SunrayImpact(position, rayDirection.angleDeg()));
+    }
+
     private void shockwave(float power) {
         slamTime = 0.34f;
+        rumble.pulse(0.26f + 0.24f * power, 0.21f);
         battle.sound.play(Cue.SLAM);
         float radius = slamRadius();
         int level = run.level(Upgrade.QUAKE);
@@ -178,7 +230,7 @@ final class Fighter {
                 && shot.pos.dst(slamOrigin) < radius);
         if (battle.versus) {
             Fighter rival = battle.other(this);
-            if (rival.pos.dst(slamOrigin) < radius + 11) rival.hurt(Math.round(run.damage * 2 * power));
+            if (rival.pos.dst(slamOrigin) < radius + 11) rival.hurt(Math.round(run.damage * 2 * power), this);
         }
         for (Foe foe : battle.foes) {
             if (foe.summon > 0 || foe.health <= 0 || foe.pos.dst(slamOrigin) >= radius + foe.radius()) continue;
@@ -211,12 +263,19 @@ final class Fighter {
 
     void resetSpells() {
         charging = null;
+        sunrayBeam = false;
+        strikeDirection.setZero();
         dodging = dashing = beamHeld = false;
         echoDelay = beamTime = slamTime = run.channelTime = rescue = 0;
     }
 
     boolean hurt(int amount) {
+        return hurt(amount, null);
+    }
+
+    boolean hurt(int amount, Fighter attacker) {
         if (run.tutorial || run.health <= 0 || run.invulnerable > 0 || dodging) return false;
+
         if (run.has(Upgrade.AEGIS) && run.shieldCooldown <= 0) {
             run.shieldCooldown = run.effect(Upgrade.AEGIS);
             run.invulnerable = 0.6f;
@@ -224,12 +283,17 @@ final class Fighter {
             battle.sound.play(Cue.SHIELD);
             return false;
         }
+
         amount = Math.round(amount * (1 + Math.max(0, battle.run.wave - 5) * 0.026f));
         amount = Math.max(1, amount - run.effect(Upgrade.ARMOR));
-        run.health = Math.max(0, run.health - amount);
+        int damage = Math.min(run.health, amount);
+        run.health -= damage;
+        rumble.hitTaken(damage, run.maxHealth);
+        if (attacker != null && attacker != this) attacker.rumble.hitDealt(damage);
         run.invulnerable = battle.versus ? 0.30f : 0.82f;
         battle.shake = 3.2f;
         battle.popups.add(new Popup(pos, "-" + amount, EMBER));
+
         if (run.health == 0 && run.has(Upgrade.PHOENIX) && !run.revived) {
             run.revived = true;
             run.health = Math.round(run.maxHealth * run.effect(Upgrade.PHOENIX) / 100f);
@@ -241,5 +305,6 @@ final class Fighter {
             battle.sound.play(Cue.HURT);
         }
         return true;
+
     }
 }

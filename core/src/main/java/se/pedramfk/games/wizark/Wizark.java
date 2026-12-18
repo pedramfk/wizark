@@ -61,7 +61,7 @@ public class Wizark extends ApplicationAdapter {
     private Battle battle;
     private Mode beforePause;
     private GroveSave save;
-    private boolean mappingOpen, capturingButton;
+    private boolean mappingOpen, capturingButton, applicationPaused;
     private int selectedBinding;
     private final LocalControls controls = new LocalControls();
     private Gamepad pad = controls.menu;
@@ -179,8 +179,10 @@ public class Wizark extends ApplicationAdapter {
 
     @Override
     public void render() {
-        float delta = Math.min(Gdx.graphics.getDeltaTime(), 0.05f);
+        float frameTime = Gdx.graphics.getDeltaTime();
+        float delta = Math.min(frameTime, 0.05f);
         update(delta);
+        if (!applicationPaused) controls.updateRumble(battle, frameTime);
         boolean channeling = false;
         for (Fighter fighter : battle.fighters) channeling |= fighter.run.channelTime > 0;
         sound.channel(battle.run.mode == Mode.PLAYING && channeling);
@@ -201,13 +203,14 @@ public class Wizark extends ApplicationAdapter {
     }
 
     private void update(float dt) {
+
         RunState run = battle.run;
         int choices = run.mode == Mode.SHOP ? battle.fighters[battle.shopper].run.shop.stock.length : 0;
         controls.poll(battle.multiplayer(), choices);
         pad = controls.menu;
         if (controls.disconnected && (run.mode == Mode.PLAYING || run.mode == Mode.REST || run.mode == Mode.SHOP)) {
             if (run.mode == Mode.SHOP) battle.closeShop();
-            pause();
+            pauseBattle();
             run.notice("Controller disconnected. Reconnect or use the keyboard.");
             return;
         }
@@ -222,8 +225,10 @@ public class Wizark extends ApplicationAdapter {
             selectedBinding = 0;
             return;
         }
+
         boolean playing = run.mode == Mode.PLAYING || run.mode == Mode.REST;
         if (pressed(Keys.M) || (playing && anyPressed(Action.MUTE))) sound.muted = !sound.muted;
+
         boolean confirm = pressed(Keys.ENTER) || pad.pressed(Button.A);
         boolean pausePressed = pressed(Keys.ESCAPE) || (playing ? anyPressed(Action.PAUSE) : pad.pressed(Button.PLUS));
         boolean menu = pressed(Keys.H) || pad.pressed(Button.MINUS);
@@ -258,13 +263,13 @@ public class Wizark extends ApplicationAdapter {
                 return;
             case READY:
                 run.noticeTime = Math.max(0, run.noticeTime - dt);
-                if (pausePressed) pause();
+                if (pausePressed) pauseBattle();
                 else startMenu(confirm);
                 return;
             case PLAYING:
             case REST:
                 if (pausePressed) {
-                    pause();
+                    pauseBattle();
                     return;
                 }
                 if (run.mode == Mode.REST && skip) {
@@ -273,6 +278,7 @@ public class Wizark extends ApplicationAdapter {
                 }
                 if (!battle.versus && !run.tutorial && trade()) return;
         }
+
         if (battle.countdown > 0) {
             battle.update(dt);
             return;
@@ -283,6 +289,7 @@ public class Wizark extends ApplicationAdapter {
         for (Fighter fighter : battle.fighters) {
             if (fighter.alive()) drank |= updatePlayer(fighter, dt);
         }
+
         if (battle.multiplayer()) separatePlayers(dt);
         boolean collected = !battle.versus && treasure.update(battle, sound);
         if (run.intermission) {
@@ -354,7 +361,9 @@ public class Wizark extends ApplicationAdapter {
             aim = controls.autoAim;
         }
         player.update(dt, camera, movement, aim, run.speedMultiplier(), !battle.multiplayer());
-        fighter.moveHero(player.getX(), player.getY(), player.dashing(), player.getAim(), holdBeam);
+        // Only deliberate controller aim steers Sunray. The move stick still supplies ordinary fallback aim.
+        Vector2 beamAim = device.active && !device.aiming ? Vector2.Zero : player.getAim();
+        fighter.moveHero(player.getX(), player.getY(), player.dashing(), beamAim, holdBeam);
         boolean heal = controls.pressed(i, Action.HEAL);
         boolean restore = controls.pressed(i, Action.MANA);
         boolean drank = (heal || restore) && run.drink(heal);
@@ -369,8 +378,13 @@ public class Wizark extends ApplicationAdapter {
                 sound.play(Cue.JUMP);
             } else {
                 Ability spell = controls.requestedSpell(i);
-                if (spell != null && (!run.intermission || spell == Ability.DASH)
-                        && fighter.cast(spell, player.getAim())) player.cast(spell);
+                if (spell != null && (!run.intermission || spell == Ability.DASH)) {
+                    boolean continuingStrike = spell == Ability.BEAM && (player.striking()
+                            || (run.cooldown(Ability.BOLT) > 0 && controls.strikeHeld(i)));
+                    if (fighter.cast(spell, player.getAim(), continuingStrike)) {
+                        player.cast(spell, spell == Ability.BEAM ? fighter.rayDirection : player.getAim());
+                    }
+                }
             }
         }
         fighter.dodging = player.evading();
@@ -507,12 +521,29 @@ public class Wizark extends ApplicationAdapter {
 
     @Override
     public void pause() {
+        applicationPaused = true;
+        stopRumble();
+        pauseBattle();
+    }
+
+    @Override
+    public void resume() {
+        applicationPaused = false;
+    }
+
+    private void pauseBattle() {
         if (battle != null && (battle.run.mode == Mode.PLAYING || battle.run.mode == Mode.READY || battle.run.mode == Mode.REST)) {
             beforePause = battle.run.mode;
             sound.channel(false);
+            stopRumble();
             if (battle.run.intermission) save.write(battle);
             battle.run.mode = Mode.PAUSED;
         }
+    }
+
+    private void stopRumble() {
+        if (battle == null) return;
+        for (Fighter fighter : battle.fighters) fighter.rumble.stop();
     }
 
     private void setPixelArtFiltering() {
@@ -562,6 +593,7 @@ public class Wizark extends ApplicationAdapter {
     }
 
     private void disposeWorld() {
+        stopRumble();
         if (hud != null) hud.dispose();
         if (mapRenderer != null) mapRenderer.dispose();
         if (map != null) map.dispose();

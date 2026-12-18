@@ -10,6 +10,8 @@ import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.GdxRuntimeException;
 import se.pedramfk.games.wizark.Gamepad.Action;
 import se.pedramfk.games.wizark.RunState.Ability;
+import se.pedramfk.games.wizark.RunState.Mode;
+import se.pedramfk.games.wizark.RunState.Upgrade;
 
 /** Pin each USB device to one wizard. Only solo play follows the last input device. */
 final class LocalControls {
@@ -36,6 +38,30 @@ final class LocalControls {
                 || input.isButtonJustPressed(Input.Buttons.LEFT) || input.isButtonJustPressed(Input.Buttons.RIGHT)
                 || input.getDeltaX() != 0 || input.getDeltaY() != 0;
         read(devices, multiplayer, desktop, choices);
+    }
+
+    void updateRumble(Battle battle, float dt) {
+        Mode mode = battle.run.mode;
+        boolean result = mode == Mode.LOST || (mode == Mode.WON && battle.versus);
+        for (Fighter fighter : battle.fighters) {
+            if (mode != Mode.PLAYING && mode != Mode.REST && !result) {
+                fighter.rumble.stop();
+                continue;
+            }
+            Gamepad input = pad(fighter.index);
+            Controller device = input.active ? input.controller : null;
+            if (result && !battle.multiplayer()) {
+                // Menu input can change here. Keep defeat feedback on the pad that played the run.
+                device = fighter.rumble.controller();
+                if (device != pads[0].controller && device != pads[1].controller) device = null;
+            }
+            float sustained = 0;
+            if (!fighter.alive()) sustained = 0.72f;
+            else if (mode == Mode.PLAYING && fighter.run.channelTime > 0) {
+                sustained = 0.20f + 0.06f * fighter.run.level(Upgrade.CHANNEL);
+            }
+            fighter.rumble.update(device, dt, sustained);
+        }
     }
 
     void read(Array<Controller> devices, boolean multiplayer, boolean desktop, int choices) {
@@ -134,8 +160,12 @@ final class LocalControls {
         if (pressed(index, Action.DASH) || pressed(index, Action.DASH_ALT)) return Ability.DASH;
         if (pressed(index, Action.SLAM)) return Ability.SLAM;
         if (pressed(index, Action.BEAM)) return Ability.BEAM;
-        if (down(index, Action.STRIKE) || down(index, Action.STRIKE_ALT)) return Ability.BOLT;
+        if (strikeHeld(index)) return Ability.BOLT;
         return null;
+    }
+
+    boolean strikeHeld(int index) {
+        return down(index, Action.STRIKE) || down(index, Action.STRIKE_ALT);
     }
 
     void arrowKeys(Battle battle, Fighter player) {
