@@ -31,6 +31,8 @@ final class LandmarkShops {
             if ("well".equals(name)) sites.add(new Site(Shop.WELL, object));
             if ("cottage".equals(name)) sites.add(new Site(Shop.COTTAGE, object));
             if ("bazaar".equals(name)) sites.add(new Site(Shop.BAZAAR, object));
+            if ("camp_tent".equals(name)) sites.add(new Site(Shop.CAMP, object));
+            if ("sentinel".equals(name)) sites.add(new Site(Shop.SENTINEL, object));
         }
     }
 

@@ -1,6 +1,6 @@
 # Wizark
 
-Defend five parts of the grove. Clear each wave of enemies to summon its boss, then use the break to explore and improve your spells. Each attempt starts with a fresh wizard.
+Defend five parts of the grove through 30 waves. Clear each group of enemies to summon its boss, then use the break to explore and improve your spells. After Eclipse falls, you can continue into harder waves for as long as you like.
 
 ![](assets/tiles/bridge-over-stream.png)
 
@@ -8,18 +8,21 @@ Defend five parts of the grove. Clear each wave of enemies to summon its boss, t
 
 Use JDK 17 or newer for Gradle. From the project root, run `./gradlew lwjgl3:run` on macOS or Linux, or `gradlew.bat lwjgl3:run` on Windows.
 
+On the title screen, choose **New game** with Enter or A, **Tutorial** with T or Y, or **Load game** with L or X. Your single local save records the start of each wave and progress during breaks. Starting wave 1 replaces the previous run. In the tutorial, press Enter or D-pad up anytime to begin wave 1.
+
 | Control | Action |
 | --- | --- |
-| Enter | Begin, leave a shop, end a break early, or replay |
+| Enter | Begin, leave a shop, end a break early, or continue after victory |
+| H | Return to the title from pause or victory |
 | WASD, arrows, or left click | Move |
-| Hold Q or right mouse | Fire free bolts toward the cursor while moving |
+| Hold Q or right mouse | Fire strikes toward the cursor, starting at 7 MP each |
 | Shift | Dash in the direction you are moving. When stationary, dash toward the cursor |
 | Space | Jump over attacks while airborne |
 | E | Stun enemies and clear nearby embers |
-| R | Fire a piercing beam through a line of enemies |
+| R | Tap for a piercing beam. With Sunray, hold to channel and steer it |
 | 1 / 2 | Drink a health or mana potion |
-| F | Trade near the cottage, bazaar, or either well |
-| B | Open supplies anywhere or leave a shop. Click an upgrade or use 1–4 to buy |
+| F | Trade near a landmark |
+| B | Open supplies anywhere or leave a shop. Click a card or press its number to buy |
 | Esc | Pause and show controls, resume, or leave the shop |
 | M | Toggle sound |
 
@@ -36,9 +39,9 @@ Connect the controller with a USB data cable before launch or while playing. Pre
 | B | Jump |
 | L / R | Slam / piercing beam |
 | D-pad left / right | Drink a health / mana potion |
-| Minus | Open supplies anywhere or leave a shop |
+| Minus | Open supplies, leave a shop, or return to the title from pause or victory |
 | D-pad or left stick in shop | Select an upgrade |
-| A | Start, trade at a nearby landmark, buy the highlighted upgrade, or replay |
+| A | Start, trade at a nearby landmark, buy the highlighted upgrade, or continue after victory |
 | B in shop | Leave the shop |
 | D-pad up during a break | Start the next wave early |
 | Plus | Pause, show controls, or resume |
@@ -46,7 +49,7 @@ Connect the controller with a USB data cable before launch or while playing. Pre
 
 If the controller prompts do not appear, press Plus and check that the computer detects the controller. A charge-only cable cannot carry gamepad input.
 
-## Five stages
+## The campaign
 
 | Stage | Boss | How to survive |
 | --- | --- | --- |
@@ -56,24 +59,32 @@ If the controller prompts do not appear, press Plus and check that the computer 
 | Frost Court | Frost Queen | The ice cross rotates between attacks. Save your dash in case the ice slows you. |
 | Starfall Gate | The Warden | Jump the ember rings or clear nearby shots with Slam. Watch for eruptions underfoot. |
 
-Bosses enrage at half health. Beating one collects the remaining drops and awards bonus gold. Before each new stage you recover 20 HP and all your mana, then get 35 seconds to explore at increased speed. Follow your mint marker to the gold shops on the map. Opening a shop pauses the timer or the battle. The next wave brings you directly to its starting point.
+Waves 6–12 introduce Evil Wallchy's temporary walls, Swampy's reinforcements, Morlo's draining aura, Torro's arrow turrets, Bellmaw's shock waves, Hexfox's blinks and Astralis's falling stars. Later rematches combine attacks before the final fight with Eclipse. After wave 30, choose whether to continue after each victory.
+
+Bosses enrage at half health. Beating one collects leftover coins and awards bonus gold. Before each new wave you recover 20 HP and all your mana, then get 35 seconds to explore at increased speed. Opening a shop pauses the timer or battle. The next wave brings you directly to its starting point.
 
 ## Upgrades
 
-Supplies offer four levels each of Power, Heart, Focus, and Haste. Each landmark sells four unique upgrades that last for the rest of the run. You can also venture out to the shops during a wave.
+Power has six ranks. Heart, Focus and Haste each have four. Prices rise with each rank. You can also venture out to the landmarks during a wave.
 
 | Landmark | Upgrades |
 | --- | --- |
-| Cottage | Aegis blocks one hit every 14 seconds. Lifebloom heals on kills. Oakskin reduces incoming damage. Phoenix revives you once per stage. |
-| Bazaar | Prism doubles beam width and boosts its damage by 75%. Fork adds two bolts. Deadeye doubles every fourth volley. Reaper finishes weakened enemies faster. |
-| Either well | Bloodlust boosts speed on kills. Echo repeats Slam where it landed. Flow shortens cooldowns on kills. Windstep makes dashing free and halves its cooldown. |
+| Cottage | Three ranks each of Aegis, Lifebloom, Oakskin and Phoenix improve shield recharge, healing, armor and revival health. |
+| Bazaar | Upgrade beam width and damage, add side bolts, strengthen every fourth strike or finish weakened enemies faster. Each has three ranks. |
+| Either well | Bloodlust grants 15%, 30% or 50% speed for four seconds on kills. Echo, Flow and Windstep also have three ranks. |
+| Camp tent | Buy robes and staff skins independently. Re-equip owned items for free during the run. |
+| Sentinel | Spend one sigil earned every five victories on Sunray, Quake, Impact, Comet or Vault. Unspent sigils carry over. |
+
+Sunray roots you for up to 2.4 seconds while you steer the beam. It costs 42 MP to cast and another 35 MP per second while held. Release to stop. Quake enlarges and strengthens Slam, Impact stuns enemies in your dash path, and Comet increases strike radius and mana cost. Vault lets you jump down a clear bank while moving south. Water and obstacles block the landing.
 
 ## Tactics
 
-- Chain four kills with less than four seconds between each to refill mana and fire triple shots for five seconds.
+- Chain four kills with less than four seconds between each to recover 15 MP and fire triple shots for five seconds.
+- Pause between volleys to recover mana faster. Pick up blue potions during the fight. Each restores 70 MP.
 - At 30% health or less, your wizard and health bar pulse together. Heal with 1 or D-pad left.
 - Watch the rams' charge lanes, dodge the moths' three-shot volleys, and lead blooms' venom pools away from escape routes.
-- Walk near loot to pull it in. Clearing a wave collects leftover drops. Look for a key and a treasure chest across the eastern bridge.
+- Shoot red-banded barrels from outside their blast radius. They can hurt both you and enemies.
+- The break map shows a fresh key and chest after each victory. Take the key to the chest for a random health, mana or gold reward.
 
 ## Development
 
@@ -106,3 +117,81 @@ Useful Gradle tasks and flags:
 
 Note that most tasks that are not specific to a single project can be run with `name:` prefix, where the `name` should be replaced with the ID of a specific project.
 For example, `core:clean` removes `build` folder only from the `core` project.
+
+## TODO
+Now lets add some more waves, bosses, ability upgrades, skins, barrels that can explode, spawning of keys and chests, save mmode, tutorial round, and balance the game.
+
+- More waves:
+  - Add 25 more waves.
+  - After these now 30 waves, the player can choose to stay and continue with another wave.
+  - Add more fun bosses to play against.
+    - Here are 4 Boss ideas, but come up with more:
+      - Evil Wallchy: Creates temporary walls to box you in for a short period of time.
+      - Swampy: Spawns enemies around you.
+      - Morlo: Has lifesteal that steals HP and slows the player down when in range.
+      - Torro: Puts up temporary turrets that shoots arrows at the player.
+- Allow special upgrades of abilities via Sentinel landmark after each 5 waves:
+  - Beaming:
+    - Beam a continuous lazer.
+    - Recharges after a while.
+    - Have to stand still.
+    - Can control direction.
+  - Slam:
+    - Larger impact radius.
+    - More damage.
+    - Stunning enemies in impact radius for a short period of time.
+  - Dash:
+    - Dashing towards an enemy will stun them for a short period of time.
+  - Strike:
+    - Increase strike radius.
+  - Jump:
+    - Jump down from a bank tile layer.
+    - Cannot jump into water.
+    - Cannot jump over obstacles (such as walls).
+- Shop at camp tent landmark to buy skins:
+  - Clothes
+  - Weapon skins
+- Exploding barrels:
+  - Barrels can explode when player attacks them.
+  - Explosions will have a smaller impact zone.
+  - Everyone within impact zone will take some damage.
+- Random spawn of key and chest
+  - Spawn key and chest randomly after each wave.
+  - Random amount of mana, hp, or gold.
+- Save progress:
+  - Save player progress between game sessions.
+  - Enable loading previously saved game or starting a new.
+- Tutorial round:
+  - Have an optional tutorial round when starting a new game.
+  - Go through controls.
+  - Use enemies for target practice.
+  - Player can leave tutorial round whenever they want and go to level 1.
+  - Use the tilemap for the tutorial: assets/tiles/maps/tutorial-1.tmx
+- Balance game:
+  - Strike:
+    - Strike should cost a little mana, just enough to not spam.
+  - Dash:
+    - Dash should cost some mana.
+  - Spawn more mana potions instead so player will have to dynamically make decisions on whether to continue to fight or run for mana.
+  - Make it still fun to play.
+- Beam upgrade:
+  - When attacking with the beam upgrade (holding the button), the change of aiming direction should be slower.
+  - Play some appropriate thick metallic sound when using this attack.
+  - When only pressing it once, the regular beam attack should go off with its current sound.
+- Ability upgrades:
+  - When buyinng ability upgrades, make sure each have an approriate number of level upgrades, like it is now with Sentinel.
+  - For example: Bloodlust can start at 15 %, then 30 %, and finally 50 %.
+- Everythimg should cost more (power ups, mana, skins, etc. ...), the game does not feel balanced at all.
+- The strike attack is maxed out early on and does not drain the mana at all.
+
+
+- Play with others:
+  - Should only be sufficient to have the executable JAR file.
+  - Play against others on localhost.
+  - Play together with others on localhost.
+- Make compatible with multiple controllers (ps 5, switch)
+- Once all waves are beaten, move to new map through portal
+    - Give player time to acquire everything  first
+- Main story + side missions + multiplayer (select pöayee)
+- Adjust difficulty level
+- Swamps that slows you down and cancels dash

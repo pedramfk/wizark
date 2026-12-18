@@ -2,6 +2,7 @@ package se.pedramfk.games.wizark;
 
 import com.badlogic.gdx.maps.tiled.TiledMap;
 import com.badlogic.gdx.maps.tiled.TiledMapTileLayer;
+import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
 import se.pedramfk.games.wizark.GroveArt.Icon;
 import se.pedramfk.games.wizark.GroveSound.Cue;
@@ -9,78 +10,209 @@ import se.pedramfk.games.wizark.GroveSound.Cue;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Pickups authored in the level stay in place across waves, unlike combat drops. */
+/** Mutable props use the map's own tiles, including their collision shapes. */
 final class GroveTreasure {
-    private static final class Prop {
-        final String name;
-        final int x, y;
-        final Vector2 center;
-        final TiledMapTileLayer.Cell cell;
-
-        Prop(String name, TiledMapTileLayer layer, int x, int y) {
-            this.name = name;
-            this.x = x;
-            this.y = y;
-            cell = layer.getCell(x, y);
-            center = new Vector2((x + 0.5f) * layer.getTileWidth(), (y + 0.5f) * layer.getTileHeight());
-        }
+    static final class State {
+        Vector2 key, chest;
+        ArrayList<Vector2> barrels = new ArrayList<>();
+        ArrayList<Vector2> collected = new ArrayList<>();
     }
 
     private final TiledMapTileLayer layer;
-    private final List<Prop> props = new ArrayList<>();
-    private boolean hasKey, opened, nearChest;
+    private final List<Vector2> coins = new ArrayList<>(), originalBarrels = new ArrayList<>();
+    private TiledMapTileLayer.Cell coinTile, keyTile, chestTile, barrelTile;
+    private final Vector2 originalKey, originalChest;
+    private boolean nearChest;
+    State state = new State();
 
     GroveTreasure(TiledMap map) {
         layer = (TiledMapTileLayer) map.getLayers().get("Props");
-        if (layer == null) return;
-        for (int y = 0; y < layer.getHeight(); y++) {
-            for (int x = 0; x < layer.getWidth(); x++) {
-                TiledMapTileLayer.Cell cell = layer.getCell(x, y);
-                if (cell == null || cell.getTile() == null) continue;
-                String name = cell.getTile().getProperties().get("name", String.class);
-                if ("coin".equals(name) || "key".equals(name) || "chest".equals(name)) {
-                    props.add(new Prop(name, layer, x, y));
+        if (layer != null) {
+            for (int y = 0; y < layer.getHeight(); y++) {
+                for (int x = 0; x < layer.getWidth(); x++) {
+                    TiledMapTileLayer.Cell cell = layer.getCell(x, y);
+                    if (cell == null || cell.getTile() == null) continue;
+                    String name = cell.getTile().getProperties().get("name", String.class);
+                    Vector2 center = center(x, y);
+                    if ("coin".equals(name)) {
+                        coins.add(center);
+                        coinTile = cell;
+                    } else if ("key".equals(name)) {
+                        state.key = center;
+                        keyTile = cell;
+                    } else if ("chest".equals(name)) {
+                        state.chest = center;
+                        chestTile = cell;
+                    } else if ("barrel".equals(name)) {
+                        originalBarrels.add(center);
+                        barrelTile = cell;
+                    }
                 }
             }
         }
+        originalKey = state.key;
+        originalChest = state.chest;
+        state.barrels.addAll(originalBarrels);
     }
+
+    private Vector2 center(int x, int y) {
+        return new Vector2((x + 0.5f) * layer.getTileWidth(), (y + 0.5f) * layer.getTileHeight());
+    }
+
+    private void tile(Vector2 point, TiledMapTileLayer.Cell cell) {
+        if (point != null) layer.setCell((int) point.x / layer.getTileWidth(), (int) point.y / layer.getTileHeight(), cell);
+    }
+
+    Vector2 keyPosition() { return state.key; }
+    Vector2 chestPosition() { return state.chest; }
 
     void reset() {
-        for (Prop prop : props) layer.setCell(prop.x, prop.y, prop.cell);
-        hasKey = opened = nearChest = false;
+        State fresh = new State();
+        fresh.key = originalKey;
+        fresh.chest = originalChest;
+        fresh.barrels.addAll(originalBarrels);
+        restore(fresh);
     }
 
-    void update(Battle battle, GroveSound sound) {
-        RunState run = battle.run;
-        for (Prop prop : props) {
-            if (layer.getCell(prop.x, prop.y) == null) continue;
-            float distance = battle.hero.dst(prop.center);
-            if ("chest".equals(prop.name)) {
-                if (!opened && distance < 44) {
-                    if (hasKey) {
-                        run.coins += 24;
-                        run.healthPotions++;
-                        run.manaPotions++;
-                        run.notice("Treasure!  24 gold and two potions");
-                        sound.play(Cue.BUY);
-                        opened = true;
-                    } else if (!nearChest) {
-                        run.notice("Locked  /  Look northwest for the key");
-                    }
-                }
-                nearChest = distance < 44;
-            } else if (distance < 28) {
-                layer.setCell(prop.x, prop.y, null);
-                if ("key".equals(prop.name)) {
-                    hasKey = true;
-                    run.notice("Key found!  Chest to the southeast");
-                    sound.play(Cue.BUY);
-                } else {
-                    run.coins += 3;
-                    battle.popups.add(new Battle.Popup(prop.center, "+3", Icon.COIN));
-                    sound.play(Cue.COIN);
-                }
+    void restore(State saved) {
+        tile(state.key, null);
+        tile(state.chest, null);
+        for (Vector2 point : state.barrels) tile(point, null);
+        for (Vector2 point : coins) tile(point, coinTile);
+        state = saved;
+        for (Vector2 point : state.collected) tile(point, null);
+        for (Vector2 point : state.barrels) tile(point, barrelTile);
+        tile(state.key, keyTile);
+        tile(state.chest, chestTile);
+        nearChest = false;
+    }
+
+    void reroll(Battle battle) {
+        if (keyTile == null || chestTile == null) return;
+        tile(state.key, null);
+        tile(state.chest, null);
+        // Keep a clear approach to both items and avoid the next wave's starting point.
+        battle.collisions.refreshProps();
+        battle.paths.target(battle.hero);
+        state.chest = pickSpot(battle, 180, 1100, null);
+        tile(state.chest, chestTile);
+        battle.collisions.refreshProps();
+        battle.paths.target(battle.hero);
+        state.key = pickSpot(battle, 110, 800, state.chest);
+        tile(state.key, keyTile);
+        nearChest = false;
+    }
+
+    void stockBarrels(Battle battle) {
+        if (barrelTile == null) return;
+        for (Vector2 point : state.barrels) tile(point, null);
+        state.barrels.clear();
+        for (Vector2 point : originalBarrels) {
+            if (point.dst2(battle.hero) < 48 * 48) continue;
+            tile(point, barrelTile);
+            state.barrels.add(point);
+        }
+        battle.collisions.refreshProps();
+        battle.paths.target(battle.hero);
+        for (int i = 0; i < 2; i++) {
+            Vector2 point = pickSpot(battle, 105, 235, null);
+            if (point == null) break;
+            tile(point, barrelTile);
+            state.barrels.add(point);
+            battle.collisions.refreshProps();
+            battle.paths.target(battle.hero);
+        }
+    }
+
+    private Vector2 pickSpot(Battle battle, float min, float max, Vector2 other) {
+        int count = layer.getWidth() * layer.getHeight();
+        int start = MathUtils.random(count - 1);
+        for (int i = 0; i < count; i++) {
+            int index = i < 100 ? MathUtils.random(count - 1) : (start + i) % count;
+            int x = index % layer.getWidth(), y = index / layer.getWidth();
+            if (layer.getCell(x, y) != null) continue;
+            Vector2 point = center(x, y);
+            float distance = point.dst(battle.hero);
+            if (distance < min || distance > max || (other != null && point.dst2(other) < 180 * 180)) continue;
+            if (battle.spawnPoints.stream().anyMatch(spawn -> spawn.dst2(point) < 64 * 64)) continue;
+            if (originalBarrels.contains(point) || !battle.paths.reachable(point.x, point.y)) continue;
+            if (openApproach(battle, point)) return point;
+        }
+        return null;
+    }
+
+    // Reserve room to walk all the way around a solid prop, including its front.
+    private boolean openApproach(Battle battle, Vector2 center) {
+        for (int x = -24; x <= 24; x += 8) {
+            for (int y = -24; y <= 24; y += 8) {
+                if (!battle.collisions.walkable(center.x + x, center.y + y)) return false;
             }
+        }
+        return true;
+    }
+
+    void removeBarrel(Vector2 point, Battle battle) {
+        state.barrels.remove(point);
+        tile(point, null);
+        battle.collisions.refreshProps();
+    }
+
+    boolean update(Battle battle, GroveSound sound) {
+        RunState run = battle.run;
+        boolean collected = false;
+        for (Vector2 coin : coins) {
+            if (battle.hero.dst2(coin) >= 28 * 28 || state.collected.contains(coin)) continue;
+            state.collected.add(coin);
+            tile(coin, null);
+            run.coins += 3;
+            collected = true;
+            battle.popups.add(new Battle.Popup(coin, "+3", Icon.COIN));
+            sound.play(Cue.COIN);
+        }
+        if (state.key != null && battle.hero.dst2(state.key) < 28 * 28) {
+            tile(state.key, null);
+            state.key = null;
+            collected = true;
+            run.notice("Key found!  Seek the marked chest");
+            sound.play(Cue.BUY);
+        }
+        boolean inReach = state.chest != null && battle.hero.dst2(state.chest) < 44 * 44;
+        if (inReach && state.key == null) {
+            tile(state.chest, null);
+            state.chest = null;
+            battle.collisions.refreshProps();
+            reward(run);
+            sound.play(Cue.BUY);
+            collected = true;
+        } else if (inReach && !nearChest) {
+            run.notice("Locked  /  Find the key on the map");
+        }
+        nearChest = inReach;
+        return collected;
+    }
+
+    private void reward(RunState run) {
+        int roll = MathUtils.random(2);
+        if (roll == 0 && run.health < run.maxHealth) {
+            int amount = Math.min(run.maxHealth - run.health, MathUtils.random(25, 65));
+            run.health += amount;
+            run.notice("Chest  /  +" + amount + " HP");
+        } else if (roll == 1 && run.mana < run.maxMana) {
+            int amount = Math.min(run.maxMana - (int) run.mana, MathUtils.random(45, 100));
+            run.mana = Math.min(run.maxMana, run.mana + amount);
+            run.notice("Chest  /  +" + amount + " MP");
+        } else if (roll == 0 && run.healthPotions < RunState.POTION_LIMIT) {
+            int amount = Math.min(RunState.POTION_LIMIT - run.healthPotions, MathUtils.random(1, 2));
+            run.healthPotions += amount;
+            run.notice("Chest  /  Health potions +" + amount);
+        } else if (roll == 1 && run.manaPotions < RunState.POTION_LIMIT) {
+            int amount = Math.min(RunState.POTION_LIMIT - run.manaPotions, MathUtils.random(1, 3));
+            run.manaPotions += amount;
+            run.notice("Chest  /  Mana potions +" + amount);
+        } else {
+            int amount = MathUtils.random(18, 48);
+            run.coins += amount;
+            run.notice("Chest  /  +" + amount + " gold");
         }
     }
 }

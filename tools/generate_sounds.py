@@ -39,6 +39,17 @@ def chimes(notes, spacing, length=0.36, gain=0.20):
         yield voice(i * spacing, length * 0.55, hz * 2.01, gain * 0.30)
 
 
+def channel():
+    """Seamless low drone with detuned metal overtones and a pulsing arc."""
+    for i in range(RATE * 2):
+        t = math.tau * i / RATE
+        ripple = math.sin(5.5 * t) + 0.35 * math.sin(13 * t)
+        hum = 0.19 * math.sin(82 * t) + 0.12 * math.sin(123.5 * t + ripple * 0.25)
+        grind = math.sin(164 * t + 1.8 * math.sin(246.5 * t) + ripple)
+        ring = math.sin(458 * t + 1.25 * math.sin(719.5 * t)) + 0.48 * math.sin(1136 * t + ripple)
+        yield (hum + 0.105 * grind + 0.058 * ring) * (0.84 + 0.13 * math.sin(8 * t))
+
+
 def save(name, *tracks):
     mix = [round(32767 * sum(frame)) for frame in zip_longest(*tracks, fillvalue=0)]
     with wave.open(str(OUT / (name + ".wav")), "wb") as file:
@@ -57,6 +68,7 @@ if __name__ == "__main__":
     save("beam", voice(0, .50, 440, .20, 880, attack=.06),
          voice(.03, .48, 660, .15, 1320, attack=.06),
          voice(.12, .40, 2400, .14, 500, noise=1))
+    save("channel", channel())
     save("jump", voice(0, .24, 330, .22, 985), voice(.05, .23, 495, .08, 1477))
     save("hit", voice(0, .105, 240, .24, 75, edge=.45),
          voice(0, .075, 3900, .17, 550, noise=1))

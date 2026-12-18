@@ -13,7 +13,7 @@ import java.util.concurrent.ThreadLocalRandom;
 final class GroveSound implements Disposable {
     enum Cue {
         BOLT(true), DASH(true), SLAM(true), BEAM(true), HIT(true), HURT(true), SHIELD(true),
-        JUMP, COIN, POTION, BUY, WAVE, WIN, LOSE, BOSS, CLEAR;
+        JUMP, COIN, POTION, BUY, WAVE, WIN, LOSE, BOSS, CLEAR, CHANNEL;
 
         final boolean varyPitch;
 
@@ -29,6 +29,7 @@ final class GroveSound implements Disposable {
     private final EnumMap<Cue, Sound> sounds = new EnumMap<>(Cue.class);
     private final long[] lastPlayed = new long[Cue.values().length];
     boolean muted;
+    private long channelId = -1;
 
     GroveSound() {
         if (Gdx.audio == null || Gdx.files == null) return;
@@ -39,6 +40,20 @@ final class GroveSound implements Disposable {
             } catch (GdxRuntimeException e) {
                 if (Gdx.app != null) Gdx.app.error("GroveSound", "Could not load " + path, e);
             }
+        }
+    }
+
+    void channel(boolean active) {
+        Sound beam = sounds.get(Cue.CHANNEL);
+        if (beam == null) return;
+        if (active && !muted) {
+            if (channelId == -1) {
+                float pitch = (float) ThreadLocalRandom.current().nextDouble(0.96, 1.04);
+                channelId = beam.loop(0.60f, pitch, 0f);
+            }
+        } else if (channelId != -1) {
+            beam.stop(channelId);
+            channelId = -1;
         }
     }
 
@@ -56,6 +71,7 @@ final class GroveSound implements Disposable {
 
     @Override
     public void dispose() {
+        channel(false);
         for (Sound sound : sounds.values()) sound.dispose();
         sounds.clear();
     }

@@ -16,6 +16,7 @@ public final class GrovePaths {
     private final int[] next, queue, offsets;
     private final Vector2 goal = new Vector2();
     private int root = -1;
+    private int revision = -1;
 
     public GrovePaths(CollisionMap collisions) {
         map = collisions;
@@ -25,7 +26,11 @@ public final class GrovePaths {
         next = new int[blocked.length];
         queue = new int[blocked.length];
         offsets = new int[]{-1, 1, -columns, columns};
+    }
 
+    private void rebuild() {
+        revision = map.revision;
+        root = -1;
         // The blocked perimeter also bounds the flood fill.
         for (int y = 0; y < rows; y++) {
             for (int x = 0; x < columns; x++) {
@@ -45,6 +50,7 @@ public final class GrovePaths {
 
     public void target(Vector2 hero) {
         goal.set(hero);
+        if (revision != map.revision) rebuild();
         int cell = nearest(hero.x, hero.y);
         if (cell == root || cell < 0) return;
         root = cell;
@@ -65,12 +71,14 @@ public final class GrovePaths {
     }
 
     public boolean reachable(float x, float y) {
+        if (revision >= 0 && revision != map.revision) target(goal);
         if (root == -1 || !map.inBounds(x, y)) return false;
         int cell = nearest(x, y);
         return cell >= 0 && next[cell] != -1;
     }
 
     public void steer(Vector2 from, Vector2 out) {
+        if (revision >= 0 && revision != map.revision) target(goal);
         if (clear(from.x, from.y, goal.x, goal.y)) {
             out.set(goal).sub(from).nor();
             return;

@@ -37,8 +37,10 @@ public class BattleTest {
     }
 
     private void buy(Upgrade... upgrades) {
-        run.coins = 200;
-        for (Upgrade upgrade : upgrades) assertTrue(run.buy(upgrade));
+        run.coins = 2000;
+        for (Upgrade upgrade : upgrades) {
+            for (int i = 0; i < upgrade.maxLevel; i++) assertTrue(run.buy(upgrade));
+        }
     }
 
     private void ticks(int count) {
@@ -64,11 +66,65 @@ public class BattleTest {
         enemy(-80, 0, 70);
         enemy(95, 70, 70);
         assertTrue(battle.cast(Ability.BEAM, Vector2.X));
-        assertEquals(65, run.mana, 0.001f);
+        assertEquals(58, run.mana, 0.001f);
         ticks(4);
         assertEquals(2, run.kills);
         assertEquals(2, battle.foes.size());
         assertTrue(battle.beamTime > 0);
+    }
+
+    @Test public void sunrayTurnsGraduallyOnlyWhileHeldAndConsumesMana() {
+        run.sigils = 1;
+        assertTrue(run.buy(Upgrade.CHANNEL));
+        battle.moveHero(512, 512, false, Vector2.X, true);
+        assertTrue(battle.cast(Ability.BEAM, Vector2.X));
+        ticks(4);
+        assertTrue(run.channelTime > 0);
+        float initial = run.mana;
+        battle.moveHero(512, 512, false, Vector2.Y, true);
+        ticks(5);
+        assertEquals(28.75f, battle.rayDirection.angleDeg(), 0.1f);
+        assertEquals(initial - RunState.CHANNEL_DRAIN, run.mana, 0.01f);
+        battle.moveHero(512, 512, false, Vector2.Y, false);
+        ticks(1);
+        assertEquals(0, run.channelTime, 0);
+        assertFalse(battle.cast(Ability.BEAM, Vector2.X));
+        run.advance(6);
+        assertTrue(battle.cast(Ability.BEAM, Vector2.X));
+        ticks(4);
+        assertEquals(0, run.channelTime, 0);
+        assertTrue(battle.beamTime > 0);
+    }
+
+    @Test public void bloodlustScalesAndSustainedStrikesDrainEvenWithMaxFocus() {
+        run.coins = 2000;
+        for (float speed : new float[]{1.15f, 1.30f, 1.50f}) {
+            assertTrue(run.buy(Upgrade.RUSH));
+            run.kill();
+            assertEquals(speed, run.speedMultiplier(), 0.001f);
+        }
+        assertFalse(run.buy(Upgrade.RUSH));
+        buy(Upgrade.FOCUS, Upgrade.HASTE, Upgrade.POWER);
+        int casts = 0;
+        while (casts < 50 && run.cast(Ability.BOLT)) {
+            run.advance(run.duration(Ability.BOLT));
+            casts++;
+        }
+        assertTrue(casts > 0 && casts < 50);
+        assertTrue(run.mana < run.cost(Ability.BOLT));
+        run.advance(2);
+        assertTrue(run.cast(Ability.BOLT));
+    }
+
+    @Test public void dashUpgradeStunsOnlyFoesCrossedDuringADash() {
+        run.sigils = 1;
+        assertTrue(run.buy(Upgrade.RAMMING));
+        Battle.Foe crossed = enemy(50, 0, 100);
+        Battle.Foe missed = enemy(50, 60, 100);
+        battle.moveHero(612, 512, true, Vector2.Y, false);
+        battle.update(0.05f, true);
+        assertTrue(crossed.stun > 0);
+        assertTrue(missed.stun <= 0);
     }
 
     @Test public void slamStunsAndCancelsNearbyHostileShots() {
@@ -106,8 +162,8 @@ public class BattleTest {
         assertTrue(run.drink(false));
         assertTrue(run.cast(Ability.BEAM));
         assertFalse(run.buy(Upgrade.HASTE));
-        run.coins = 100;
-        for (int i = 0; i < RunState.MAX_LEVEL; i++) assertTrue(run.buy(Upgrade.HASTE));
+        run.coins = 300;
+        for (int i = 0; i < Upgrade.HASTE.maxLevel; i++) assertTrue(run.buy(Upgrade.HASTE));
         assertEquals(32, run.coins);
         assertFalse(run.buy(Upgrade.HASTE));
         assertEquals(run.duration(Ability.BEAM), run.cooldown(Ability.BEAM), 0.001f);
@@ -115,13 +171,14 @@ public class BattleTest {
         assertTrue(run.cast(Ability.BEAM));
     }
 
-    @Test public void comboRefillsManaAndGrantsTemporaryTripleShot() {
+    @Test public void comboRefundsSomeManaAndGrantsTemporaryTripleShot() {
         run.mana = 0;
         run.kill();
         run.advance(4.1f);
         assertEquals(0, run.chain);
+        run.mana = 0;
         for (int i = 0; i < 4; i++) run.kill();
-        assertEquals(run.maxMana, run.mana, 0.001f);
+        assertEquals(15, run.mana, 0.001f);
         battle.cast(Ability.BOLT, Vector2.X);
         assertEquals(3, battle.shots.size());
         run.advance(5.1f);
@@ -141,22 +198,25 @@ public class BattleTest {
         run.advance(1);
         assertTrue(battle.hurt(100));
         assertTrue(run.revived);
-        assertEquals(30, run.health);
-        assertTrue(run.lowHealth());
+        assertEquals(45, run.health);
+        assertFalse(run.lowHealth());
         run.advance(2);
         battle.hurt(100);
         assertEquals(0, run.health);
         assertFalse(run.lowHealth());
     }
 
-    @Test public void killsHealHastenAndRefreshTheFreeDash() {
+    @Test public void killsHealHastenAndRefreshTheDiscountedDash() {
         run.health = 29;
         run.cast(Ability.DASH);
         buy(Upgrade.WIND, Upgrade.FLOW, Upgrade.LIFE, Upgrade.RUSH);
         assertEquals(0.9f, run.cooldown(Ability.DASH), 0.001f);
         run.mana = 0;
         run.kill();
+        assertFalse(run.cast(Ability.DASH));
+        run.mana = 8;
         assertTrue(run.cast(Ability.DASH));
+        assertEquals(0, run.mana, 0.001f);
         assertEquals(33, run.health);
         assertFalse(run.lowHealth());
         assertEquals(1.5f, run.speedMultiplier(), 0.001f);
@@ -277,7 +337,7 @@ public class BattleTest {
                         bosses++;
                     }
                     foe.summon = 0;
-                    battle.shots.add(new Battle.Shot(foe.pos, new Vector2(1, 0), 2000, BOLT));
+                    battle.shots.add(new Battle.Shot(foe.pos, new Vector2(1, 0), foe.maxHealth, BOLT));
                 }
                 battle.update(0.05f, false);
             }
@@ -300,6 +360,12 @@ public class BattleTest {
         }
         assertEquals(0, run.bossHealth);
         assertTrue(run.coins >= run.kills * 3);
+        assertEquals(30, run.wave);
+        assertEquals(6, run.sigils);
+        battle.startWave();
+        assertEquals(31, run.wave);
+        assertEquals(Mode.PLAYING, run.mode);
+        assertFalse(battle.foes.isEmpty());
     }
 
     @Test public void pathAroundWallKeepsFootBoxClear() {

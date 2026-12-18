@@ -9,6 +9,7 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.maps.tiled.objects.TiledMapTileMapObject;
 import com.badlogic.gdx.math.MathUtils;
+import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.Disposable;
@@ -72,20 +73,31 @@ final class GroveRenderer implements Disposable {
         time = battle.run.time;
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
+        Color spellColor = battle.run.staff == Upgrade.SOLAR ? GOLD : battle.run.staff == Upgrade.VOID ? VIOLET : CYAN;
+        if (battle.treasure != null) {
+            for (Vector2 barrel : battle.treasure.state.barrels) {
+                stroke(barrel.x - 9, barrel.y - 2, 0, 18, 4, RED, 0.9f);
+                centered(SPARK, barrel.x + 5, barrel.y + 13 + MathUtils.sin(time * 9));
+            }
+        }
         for (Drop drop : battle.drops) {
             float x = drop.pos.x, y = drop.pos.y;
             centered(SHADOW, x, y);
             centered(drop.kind, x, y + 11 + 2 * MathUtils.sin(time * 4 + x));
         }
         for (Zone zone : battle.attacks.zones) hazard(zone);
+        BossEffects.draw(battle, batch, art, ring, disc, pixel);
+        for (Battle.Wall wall : battle.walls) wall(wall);
+        for (Battle.Blast blast : battle.blasts) explosion(blast);
         for (Foe foe : battle.foes) {
             if (foe.windup > 0) chargeLane(foe);
         }
         if (battle.slamTime > 0) {
             float t = battle.slamTime / 0.34f;
-            circle(disc, battle.slamOrigin, Battle.SLAM_RADIUS, CYAN, t * 0.22f);
-            circle(ring, battle.slamOrigin, Battle.SLAM_RADIUS * (1 - t * t), CYAN, t);
-            circle(ring, battle.slamOrigin, Battle.SLAM_RADIUS, Color.WHITE, t);
+            float radius = battle.slamRadius();
+            circle(disc, battle.slamOrigin, radius, spellColor, t * 0.22f);
+            circle(ring, battle.slamOrigin, radius * (1 - t * t), spellColor, t);
+            circle(ring, battle.slamOrigin, radius, Color.WHITE, t);
         }
         if (battle.run.frenzy > 0) circle(ring, battle.hero, 20, GOLD, 0.8f);
         sorted.clear();
@@ -115,17 +127,17 @@ final class GroveRenderer implements Disposable {
         if (battle.celebration > 0) celebrate(battle.hero, battle.celebration);
         for (Foe foe : sorted) markers(foe, camera);
         if (battle.beamTime > 0) {
-            float power = battle.beamTime / 0.28f;
+            float power = battle.run.channelTime > 0 ? 0.9f + 0.1f * MathUtils.sin(32 * time) : battle.beamTime / 0.28f;
             float angle = MathUtils.atan2Deg360(battle.beamEnd.y - battle.spellOrigin.y,
                     battle.beamEnd.x - battle.spellOrigin.x);
             float radius = battle.beamRadius();
-            ray(battle.spellOrigin, angle, radius * 2, CYAN, power * 0.4f);
-            ray(battle.spellOrigin, angle, radius * 1.3f * power, CYAN, power);
+            ray(battle.spellOrigin, angle, radius * 2, spellColor, power * 0.4f);
+            ray(battle.spellOrigin, angle, radius * 1.3f * power, spellColor, power);
             ray(battle.spellOrigin, angle, radius * 0.6f * power, Color.WHITE, power);
         }
         for (Shot shot : battle.shots) {
             Icon icon = shot.icon;
-            if (icon == FEATHER || icon == SHARD) {
+            if (icon == FEATHER || icon == SHARD || icon == ARROW) {
                 batch.draw(art.get(icon, time), shot.pos.x - icon.width / 2f, shot.pos.y + 16 - icon.height / 2f,
                         icon.width / 2f, icon.height / 2f, icon.width, icon.height, 1, 1, shot.velocity.angleDeg());
                 continue;
@@ -136,12 +148,20 @@ final class GroveRenderer implements Disposable {
                 batch.draw(art.get(icon, time), shot.pos.x - shot.velocity.x * i * 0.021f - size / 2,
                         shot.pos.y + 16 - shot.velocity.y * i * 0.021f - size / 2, size, size);
             }
-            centered(icon, shot.pos.x, shot.pos.y + 16);
+            if (shot.hostile) centered(icon, shot.pos.x, shot.pos.y + 16);
+            else {
+                float radius = 9 + battle.strikeRadius() * 0.65f;
+                if (spellColor != CYAN) circle(disc, shot.pos.x, shot.pos.y + 16, radius, spellColor, 0.85f);
+                batch.setColor(spellColor == CYAN ? Color.WHITE : spellColor);
+                batch.draw(art.get(BOLT, time), shot.pos.x - radius, shot.pos.y + 16 - radius, radius * 2, radius * 2);
+                batch.setColor(Color.WHITE);
+            }
         }
         if (gamepad && battle.run.mode == Mode.PLAYING) {
             // The stick has no mouse pointer. Mark the bolt path just beyond the wand.
-            float x = player.getX() + player.getAim().x * 53;
-            float y = player.getY() + 16 + player.getAim().y * 53;
+            Vector2 direction = battle.run.channelTime > 0 ? battle.rayDirection : player.getAim();
+            float x = player.getX() + direction.x * 53;
+            float y = player.getY() + 16 + direction.y * 53;
             batch.setColor(INK);
             batch.draw(disc, x - 4, y - 4, 8, 8);
             batch.setColor(CYAN);
@@ -174,6 +194,40 @@ final class GroveRenderer implements Disposable {
         }
         batch.setColor(Color.WHITE);
         batch.end();
+    }
+
+    private void wall(Battle.Wall wall) {
+        Rectangle box = wall.bounds;
+        float alpha = Math.min(1, wall.life * 3);
+        boolean vertical = box.width < box.height;
+        float length = Math.max(box.width, box.height);
+        tint(INK, alpha);
+        batch.draw(pixel, box.x, box.y, box.width, box.height + 5);
+        for (int i = 0; i < length; i += 20) {
+            float span = Math.min(20, length - i) - 2;
+            float x = box.x + 1 + (vertical ? 0 : i), y = box.y + 1 + (vertical ? i : 0);
+            tint(THORNS, alpha);
+            batch.draw(pixel, x, y, vertical ? 10 : span, vertical ? span : 10);
+            tint(GOLD, alpha);
+            batch.draw(pixel, x, y + (vertical ? span : 10), vertical ? 10 : span, 4);
+        }
+        batch.setColor(Color.WHITE);
+    }
+
+    private void explosion(Battle.Blast blast) {
+        float t = blast.life / 0.4f;
+        float radius = Battle.BLAST_RADIUS;
+        circle(disc, blast.center, radius, RED, t * 0.55f);
+        circle(ring, blast.center, radius * (1 - t * t), GOLD, t);
+        for (int i = 0; i < 12; i++) {
+            float angle = MathUtils.PI2 * i / 12;
+            float distance = radius * (1 - t) * (i % 2 == 0 ? 1f : 0.65f);
+            float x = blast.center.x + MathUtils.cos(angle) * distance;
+            float y = blast.center.y + MathUtils.sin(angle) * distance;
+            tint(Color.WHITE, t);
+            batch.draw(art.get(EMBER, time), x - 10, y - 10, 20, 20);
+        }
+        batch.setColor(Color.WHITE);
     }
 
     private void hazard(Zone zone) {
@@ -250,7 +304,7 @@ final class GroveRenderer implements Disposable {
         if (shield) circle(disc, x, y, 29, CYAN, 0.11f);
         if (danger > 0) circle(disc, x, y, 26, RED, danger * 0.24f);
         if (run.invulnerable > 0 && (int) (run.invulnerable * 16) % 2 == 0) {
-            if (run.shieldCooldown > RunState.SHIELD_SECONDS - 0.6f) tint(CYAN, 0.88f);
+            if (run.shieldCooldown > 0 && run.shieldCooldown > run.effect(Upgrade.AEGIS) - 0.6f) tint(CYAN, 0.88f);
             else batch.setColor(1, 0.55f, 0.55f, 0.75f);
         } else if (run.chilled > 0) {
             batch.setColor(ICE);
@@ -262,8 +316,8 @@ final class GroveRenderer implements Disposable {
         if (shield) {
             circle(ring, x, y, 29, CYAN, 0.74f);
             centered(SPARK, x - 17, y + 22);
-        } else if (run.shieldCooldown > RunState.SHIELD_SECONDS - 0.3f) {
-            float t = (RunState.SHIELD_SECONDS - run.shieldCooldown) / 0.3f;
+        } else if (run.shieldCooldown > 0 && run.shieldCooldown > run.effect(Upgrade.AEGIS) - 0.3f) {
+            float t = (run.effect(Upgrade.AEGIS) - run.shieldCooldown) / 0.3f;
             circle(ring, x, y, 29 + 20 * t, CYAN, 1 - t);
         }
     }
@@ -367,15 +421,15 @@ final class GroveRenderer implements Disposable {
         // Deterministic parallax particles leave the random sequence for combat untouched.
         Color hue;
         float drift;
-        switch (stage) {
-            case WOODS: hue = MINT; drift = -19; break;
-            case SUN: hue = THORNS; drift = 24; break;
-            case FROST: hue = ICE; drift = -38; break;
-            case GATE: hue = VIOLET; drift = 16; break;
+        switch (stage.location) {
+            case 2: hue = MINT; drift = -19; break;
+            case 3: hue = THORNS; drift = 24; break;
+            case 4: hue = ICE; drift = -38; break;
+            case 5: hue = VIOLET; drift = 16; break;
             default: hue = GOLD; drift = 7;
         }
         float w = camera.viewportWidth, h = camera.viewportHeight;
-        int count = stage == Stage.FROST ? 90 : 24;
+        int count = stage.location == 4 ? 90 : 24;
         for (int i = 0; i < count; i++) {
             float phase = time * (1 + (i % 3) * 0.4f) + i * 19;
             float u = i * 0.618f + (14 * MathUtils.sin(phase) - camera.position.x * 0.7f) / w;
@@ -383,10 +437,10 @@ final class GroveRenderer implements Disposable {
             float x = camera.position.x + (u - MathUtils.floor(u) - 0.5f) * w;
             float y = camera.position.y + (v - MathUtils.floor(v) - 0.5f) * h;
             tint(hue, 0.42f + 0.29f * MathUtils.cos(phase));
-            if (stage == Stage.GATE || (stage == Stage.FROST && i % 3 == 0)) {
+            if (stage.location == 5 || (stage.location == 4 && i % 3 == 0)) {
                 batch.draw(art.get(SPARK, time), x, y, 6, 6);
             } else {
-                batch.draw(pixel, x, y, stage == Stage.WOODS ? 4 : 2, 2);
+                batch.draw(pixel, x, y, stage.location == 2 ? 4 : 2, 2);
             }
         }
         batch.setColor(Color.WHITE);

@@ -29,7 +29,10 @@ final class Gamepad {
     boolean active, disconnected;
     int selectedUpgrade;
 
-    void poll(boolean shopping) {
+    private int shopSize = 4;
+
+    void poll(int choices) {
+        shopSize = choices;
         Controller current = null;
         if (!unavailable) {
             try {
@@ -45,7 +48,7 @@ final class Gamepad {
         boolean desktopInput = input.isKeyJustPressed(Input.Keys.ANY_KEY)
                 || input.isButtonJustPressed(Input.Buttons.LEFT) || input.isButtonJustPressed(Input.Buttons.RIGHT)
                 || input.getDeltaX() != 0 || input.getDeltaY() != 0;
-        read(current, desktopInput, shopping);
+        read(current, desktopInput, choices > 0);
     }
 
     void read(Controller pad, boolean desktopInput, boolean shopping) {
@@ -93,9 +96,9 @@ final class Gamepad {
             int column = selectedUpgrade % 2;
             if (pressed(Button.LEFT) || (x < 0 && stickX >= 0)) column = 0;
             if (pressed(Button.RIGHT) || (x > 0 && stickX <= 0)) column = 1;
-            if (pressed(Button.UP) || (y > 0 && stickY <= 0)) row = 0;
-            if (pressed(Button.DOWN) || (y < 0 && stickY >= 0)) row = 1;
-            selectedUpgrade = row * 2 + column;
+            if (pressed(Button.UP) || (y > 0 && stickY <= 0)) row = Math.max(0, row - 1);
+            if (pressed(Button.DOWN) || (y < 0 && stickY >= 0)) row = Math.min((shopSize - 1) / 2, row + 1);
+            selectedUpgrade = Math.min(row * 2 + column, shopSize - 1);
         }
         stickX = x;
         stickY = y;

@@ -18,6 +18,7 @@ import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
 
 import se.pedramfk.games.wizark.RunState.Ability;
+import se.pedramfk.games.wizark.RunState.Upgrade;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -64,6 +65,9 @@ public final class Player {
     private float jumpDuration;
     private boolean movingToTarget;
     private boolean moving;
+    private boolean vaultAvailable, channeling;
+    private float fallOffset;
+    private Upgrade robe = Upgrade.CLOAK, staff = Upgrade.STAFF;
     private TextureRegion[][] activeActionFrames;
 
     public Player(TiledMap map, CollisionMap collisions) {
@@ -71,18 +75,31 @@ public final class Player {
         mapWidth = collisions.width;
         mapHeight = collisions.height;
 
-        loadFrames("idle", idleFrames);
-        loadFrames("run", runFrames);
-        loadFrames("jump", jumpFrames);
         jumpShadow = createJumpShadow();
-        loadFrames("strike", strikeFrames);
-        loadFrames("dash", dashFrames);
-        loadFrames("beam", beamFrames);
-        loadFrames("slam", slamFrames);
+        loadOutfit();
         loadLocomotionFrameDurations();
 
         this.collisions = collisions;
         reset(map);
+    }
+
+    public void equip(Upgrade robe, Upgrade staff) {
+        if (this.robe == robe && this.staff == staff) return;
+        this.robe = robe;
+        this.staff = staff;
+        for (Texture texture : textures) texture.dispose();
+        textures.clear();
+        loadOutfit();
+    }
+
+    private void loadOutfit() {
+        loadFrames("idle", idleFrames);
+        loadFrames("run", runFrames);
+        loadFrames("jump", jumpFrames);
+        loadFrames("strike", strikeFrames);
+        loadFrames("dash", dashFrames);
+        loadFrames("beam", beamFrames);
+        loadFrames("slam", slamFrames);
     }
 
     public void reset(TiledMap map) {
@@ -94,6 +111,8 @@ public final class Player {
         facing = 6;
         aim.set(0, -1);
         moving = movingToTarget = false;
+        channeling = vaultAvailable = false;
+        fallOffset = 0;
         activeActionFrames = null;
         locomotionTime = actionTime = 0;
         MapLayer markers = map.getLayers().get("Gameplay markers");
@@ -108,8 +127,13 @@ public final class Player {
         collisions.clamp(position);
     }
 
+    public void restorePosition(Vector2 saved) {
+        if (collisions.walkable(saved.x, saved.y)) position.set(saved);
+    }
+
     public void update(float delta, OrthographicCamera camera, Vector2 stickMove, Vector2 stickAim, float speedMultiplier) {
         boolean wasMoving = moving;
+        fallOffset = Math.max(0, fallOffset - delta * 340f);
         moving = false;
         if (stickMove != null) {
             movingToTarget = false;
@@ -120,6 +144,12 @@ public final class Player {
             camera.unproject(mouseWorld);
             movement.set(mouseWorld.x - position.x, mouseWorld.y - position.y - 16f);
             if (movement.len2() > 4f) aim.set(movement).nor();
+        }
+
+        if (channeling) {
+            activeActionFrames = beamFrames;
+            actionTime = 4 * ACTION_FRAME_DURATION;
+            return;
         }
 
         if (activeActionFrames != null) {
@@ -162,13 +192,13 @@ public final class Player {
         if (movement.len2() > 0f) {
             movingToTarget = false;
             setFacing(movement.x, movement.y);
-            moving = collisions.move(position, movement.scl(distance));
+            moving = move(movement.scl(distance));
         } else if (movingToTarget) {
             movement.set(moveTarget).sub(position).limit(distance);
             if (!movement.isZero()) {
                 setFacing(movement.x, movement.y);
             }
-            moving = collisions.move(position, movement);
+            moving = move(movement);
             movingToTarget = moving && !position.epsilonEquals(moveTarget, 0.001f);
         } else {
             setFacing(aim.x, aim.y);
@@ -204,7 +234,7 @@ public final class Player {
             frame = getFrameAtTime(locomotionTime, idleFrameDurations);
         }
         batch.draw(frames[facing][frame], position.x - FRAME_SIZE * 0.5f,
-                position.y - PLAYER_PIVOT_FROM_BOTTOM, FRAME_SIZE, FRAME_SIZE);
+                position.y + fallOffset - PLAYER_PIVOT_FROM_BOTTOM, FRAME_SIZE, FRAME_SIZE);
     }
 
     public float getX() {
@@ -227,8 +257,29 @@ public final class Player {
         return activeActionFrames != null && !jumping() && activeActionFrames != strikeFrames;
     }
 
-    public void jump() {
+    private boolean move(Vector2 delta) {
+        float startY = position.y;
+        if (vaultAvailable && jumping() && evading() && collisions.jumpDown(position, delta)) {
+            vaultAvailable = false;
+            fallOffset = startY - position.y;
+            return true;
+        }
+        return collisions.move(position, delta);
+    }
+
+    public void jump(boolean vault) {
+        vaultAvailable = vault;
         startAction(jumpFrames);
+    }
+
+    public void channel(boolean active, Vector2 direction) {
+        if (active) setFacing(direction.x, direction.y);
+        if (channeling && !active) activeActionFrames = null;
+        channeling = active;
+    }
+
+    public boolean dashing() {
+        return activeActionFrames == dashFrames;
     }
 
     public void cast(Ability spell) {
@@ -258,11 +309,12 @@ public final class Player {
         float y = mapHeight <= camera.viewportHeight ? mapHeight * 0.5f
                 : Math.max(halfHeight, Math.min(mapHeight - halfHeight, position.y));
         y = Math.max(position.y - halfHeight + 136, Math.min(position.y + halfHeight - 92, y));
-        camera.position.set(x, y, 0f);
+        camera.position.set(x, y + fallOffset, 0f);
         camera.update();
     }
 
     public void dispose() {
+        jumpShadow.dispose();
         for (Texture texture : textures) {
             texture.dispose();
         }
@@ -275,13 +327,13 @@ public final class Player {
         shadow.fillCircle(12, 12, 9);
         Texture texture = new Texture(shadow);
         shadow.dispose();
-        textures.add(texture);
         return texture;
     }
 
     private void loadFrames(String action, TextureRegion[][] frames) {
         for (int direction = 0; direction < DIRECTIONS.length; direction++) {
-            Texture texture = new Texture(WIZARD_PATH + action + "/" + action + "_" + DIRECTIONS[direction] + ".png");
+            String path = WIZARD_PATH + action + "/" + action + "_" + DIRECTIONS[direction] + ".png";
+            Texture texture = WizardPalette.load(path, robe, staff);
             texture.setFilter(TextureFilter.Nearest, TextureFilter.Nearest);
             textures.add(texture);
             for (int frame = 0; frame < frames[direction].length; frame++) {

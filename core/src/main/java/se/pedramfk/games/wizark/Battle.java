@@ -2,6 +2,7 @@ package se.pedramfk.games.wizark;
 
 import com.badlogic.gdx.math.Intersector;
 import com.badlogic.gdx.math.MathUtils;
+import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import se.pedramfk.games.wizark.GroveArt.Icon;
 import se.pedramfk.games.wizark.GroveSound.Cue;
@@ -19,6 +20,26 @@ import static se.pedramfk.games.wizark.GroveArt.Icon.*;
 /** One run. Positions are ground coordinates, including the paths of flying spells. */
 final class Battle {
     static final float SLAM_RADIUS = 109, BEAM_LENGTH = 530;
+    static final float BLAST_RADIUS = 66;
+
+    static final class Wall {
+        final Rectangle bounds;
+        float life;
+
+        Wall(Rectangle bounds, float life) {
+            this.bounds = bounds;
+            this.life = life;
+        }
+    }
+
+    static final class Blast {
+        final Vector2 center;
+        float life = 0.4f;
+
+        Blast(Vector2 center) {
+            this.center = center;
+        }
+    }
 
     static final class Foe {
         final Icon kind;
@@ -91,7 +112,11 @@ final class Battle {
         }
     }
 
-    final RunState run = new RunState();
+    final RunState run;
+    final List<Vector2> spawnPoints = new ArrayList<>();
+    final List<Wall> walls = new ArrayList<>();
+    final List<Blast> blasts = new ArrayList<>();
+    GroveTreasure treasure;
     final List<Foe> foes = new ArrayList<>();
     final List<Shot> shots = new ArrayList<>();
     final List<Drop> drops = new ArrayList<>();
@@ -101,24 +126,33 @@ final class Battle {
     final EnemyAttacks attacks = new EnemyAttacks(this);
     float beamTime, slamTime, shake, celebration;
     private final Vector2 step = new Vector2(), force = new Vector2();
-    private final GrovePaths paths;
-    private final CollisionMap collisions;
+    final GrovePaths paths;
+    final CollisionMap collisions;
     private final GroveSound sound;
     private int pending, volleys;
     private float spawnTime, spellDelay, echoDelay;
     private Ability charging;
     private boolean dodging;
+    private float rayTick, manaSpawn;
+    private final Vector2 dashStart = new Vector2();
+    private boolean dashing;
+    private boolean beamHeld;
+    final Vector2 rayDirection = new Vector2();
+    private final Vector2 aimTarget = new Vector2();
+    private static final float CHANNEL_TURN_SPEED = 115;
 
     Battle(CollisionMap collisions, GrovePaths paths, GroveSound sound, float x, float y) {
+        this(collisions, paths, sound, x, y, new RunState());
+    }
+
+    Battle(CollisionMap collisions, GrovePaths paths, GroveSound sound, float x, float y, RunState run) {
+        this.run = run;
         this.paths = paths;
         this.collisions = collisions;
         this.sound = sound;
         hero.set(x, y);
         paths.target(hero);
-        run.remaining = run.stage().pack.length + 1;
-        for (int i = 0; i < 6; i++) {
-            drops.add(new Drop(i == 0 ? HEALTH : i == 1 ? MANA : COIN, findSpot(90, 185)));
-        }
+        if (!run.intermission && !run.tutorial) run.remaining = run.stage().pack.length + 1;
     }
 
     void startWave() {
@@ -132,8 +166,17 @@ final class Battle {
         pending = run.stage().pack.length;
         run.remaining = pending + 1;
         spawnTime = 1.65f;
+        manaSpawn = 1;
         celebration = 0;
+        popups.clear();
         paths.target(hero);
+        if (treasure != null) treasure.stockBarrels(this);
+        drops.add(new Drop(MANA, findSpot(110, 180)));
+        drops.add(new Drop(MANA, findSpot(180, 240)));
+        if (run.wave == 1) {
+            drops.add(new Drop(HEALTH, findSpot(90, 185)));
+            for (int i = 0; i < 4; i++) drops.add(new Drop(COIN, findSpot(90, 185)));
+        }
         run.notice("Wave " + run.wave + "  /  " + run.stage().title);
         sound.play(Cue.WAVE);
         int pack = Math.min(2 + run.wave, 5);
@@ -160,14 +203,16 @@ final class Battle {
     private void spawn() {
         Stage stage = run.stage();
         Icon kind = stage.pack[stage.pack.length - pending--];
-        int hp = (kind == RAM ? 38 : kind == BRIAR ? 23 : 18) + (kind == WISP ? 7 : 10) * run.wave;
+        int hp = (kind == RAM ? 38 : kind == BRIAR ? 23 : 18) + (kind == WISP ? 4 : 6) * Math.min(5, run.wave)
+                + Math.min(108, Math.max(0, run.wave - 5) * 3);
         foes.add(new Foe(kind, findSpot(170, 246), hp));
     }
 
     private void summonBoss() {
         Stage stage = run.stage();
-        run.bossMax = run.bossHealth = stage.bossHP;
-        Foe boss = new Foe(stage.boss, findSpot(172, 212), stage.bossHP, true);
+        int hp = stage.bossHP + Math.max(0, run.wave - RunState.WAVES) * 155;
+        run.bossMax = run.bossHealth = hp;
+        Foe boss = new Foe(stage.boss, findSpot(172, 212), hp, true);
         boss.summon = 1.05f;
         foes.add(boss);
         run.notice(stage.hint);
@@ -175,13 +220,54 @@ final class Battle {
         sound.play(Cue.BOSS);
     }
 
+    void summonMinion(Icon kind) {
+        if (foes.size() >= 6) return;
+        foes.add(new Foe(kind, findSpot(88, 136), 25 + Math.min(run.wave, 35) * 2));
+        run.remaining++;
+    }
+
+    void healBoss(Foe boss, int amount) {
+        if (boss.health <= 0) return;
+        boss.health = Math.min(boss.maxHealth, boss.health + amount);
+        run.bossHealth = boss.health;
+        popups.add(new Popup(boss.pos, "+" + amount, HEALTH));
+    }
+
+    boolean placeWall(Rectangle bounds, float seconds) {
+        if (bounds.overlaps(new Rectangle(hero.x - 6, hero.y - 4, 12, 8))) return false;
+        for (Foe foe : foes) {
+            if (bounds.overlaps(new Rectangle(foe.pos.x - 6, foe.pos.y - 4, 12, 8))) return false;
+        }
+        walls.add(new Wall(bounds, seconds));
+        collisions.addWall(bounds);
+        return true;
+    }
+
+    void startTutorial() {
+        run.tutorial = true;
+        run.remaining = 0;
+        run.mode = Mode.PLAYING;
+        run.manaPotions = RunState.POTION_LIMIT;
+        for (int i = 0; i < 3; i++) summonMinion(BRIAR);
+    }
+
+    void moveHero(float x, float y, boolean dash, Vector2 aim, boolean holdBeam) {
+        dashStart.set(hero);
+        hero.set(x, y);
+        dashing = dash;
+        beamHeld = holdBeam;
+        aimTarget.set(aim);
+        if (run.tutorial && run.lesson == 0 && !dashStart.epsilonEquals(hero, 0.01f)) run.lesson++;
+    }
+
     boolean cast(Ability spell, Vector2 aim) {
         if (charging != null || !run.cast(spell)) return false;
+        if (run.tutorial && run.lesson == 1 + spell.ordinal()) run.lesson++;
         switch (spell) {
             case BOLT:
                 volleys++;
                 int damage = run.damage;
-                if (run.has(Upgrade.FOURTH) && volleys % 4 == 0) damage *= 2;
+                if (volleys % 4 == 0) damage += Math.round(damage * run.effect(Upgrade.FOURTH) / 100f);
                 fire(aim, 0, damage);
                 if (run.frenzy > 0) {
                     fire(aim, -13, damage / 2);
@@ -189,8 +275,9 @@ final class Battle {
                 }
                 if (run.has(Upgrade.FORK)) {
                     float spread = run.frenzy > 0 ? 24 : 10;
-                    fire(aim, -spread, Math.round(damage * 0.4f));
-                    fire(aim, spread, Math.round(damage * 0.4f));
+                    int sideDamage = Math.round(damage * run.effect(Upgrade.FORK) / 100f);
+                    fire(aim, -spread, sideDamage);
+                    fire(aim, spread, sideDamage);
                 }
                 sound.play(Cue.BOLT);
                 break;
@@ -201,6 +288,7 @@ final class Battle {
             case BEAM:
                 charging = spell;
                 spellOrigin.set(hero);
+                rayDirection.set(aim);
                 beamEnd.set(hero).mulAdd(aim, BEAM_LENGTH);
                 // Match the slam impact and beam emission frames in the wizard strips.
                 spellDelay = spell == Ability.SLAM ? 0.22f : 0.165f;
@@ -214,7 +302,15 @@ final class Battle {
     }
 
     float beamRadius() {
-        return run.has(Upgrade.PRISM) ? 20 : 10;
+        return 10 + run.level(Upgrade.PRISM) * (10f / 3);
+    }
+
+    float slamRadius() {
+        return SLAM_RADIUS + 35 * run.level(Upgrade.QUAKE);
+    }
+
+    float strikeRadius() {
+        return 6 * run.level(Upgrade.WIDE);
     }
 
     private void release() {
@@ -222,29 +318,84 @@ final class Battle {
         charging = null;
         if (slam) {
             slamOrigin.set(spellOrigin);
-            shockwave();
+            shockwave(1f);
             if (run.has(Upgrade.ECHO)) echoDelay = 0.6f;
             return;
         }
+        if (run.has(Upgrade.CHANNEL) && beamHeld) {
+            run.channelTime = RunState.CHANNEL_SECONDS;
+            rayTick = 0.2f;
+        } else {
+            sound.play(Cue.BEAM);
+        }
+        fireBeam(Math.round(run.damage * 4 * (1 + run.effect(Upgrade.PRISM) / 100f)));
+    }
+
+    private void channel(float dt) {
+        run.channelTime = beamHeld ? Math.max(0, run.channelTime - dt) : 0;
+        if (run.channelTime <= 0) return;
+        float angle = MathUtils.atan2(rayDirection.crs(aimTarget), rayDirection.dot(aimTarget)) * MathUtils.radiansToDegrees;
+        float limit = CHANNEL_TURN_SPEED * dt;
+        rayDirection.rotateDeg(MathUtils.clamp(angle, -limit, limit));
+        beamEnd.set(spellOrigin).mulAdd(rayDirection, BEAM_LENGTH);
+        if ((rayTick -= dt) > 0) return;
+        if (run.mana < RunState.CHANNEL_DRAIN) {
+            run.channelTime = 0;
+            run.notice("Beam depleted  /  Drink mana");
+            return;
+        }
+        rayTick += 0.2f;
+        run.mana -= RunState.CHANNEL_DRAIN;
+        float multiplier = (1 + 0.25f * run.level(Upgrade.CHANNEL)) * (1 + run.effect(Upgrade.PRISM) / 100f);
+        fireBeam(Math.round(run.damage * multiplier));
+    }
+
+    private void fireBeam(int damage) {
         beamTime = 0.28f;
-        sound.play(Cue.BEAM);
         for (Foe foe : foes) {
             if (foe.summon <= 0 && foe.health > 0 &&
                     Intersector.distanceSegmentPoint(spellOrigin, beamEnd, foe.pos) < foe.radius() + beamRadius()) {
-                hit(foe, run.damage * (run.has(Upgrade.PRISM) ? 7 : 4));
+                hit(foe, damage);
+            }
+        }
+        if (treasure != null) {
+            for (Vector2 barrel : new ArrayList<>(treasure.state.barrels)) {
+                if (Intersector.distanceSegmentPoint(spellOrigin, beamEnd, barrel) < 14 + beamRadius()) explode(barrel);
             }
         }
     }
 
-    private void shockwave() {
+    private void shockwave(float power) {
         slamTime = 0.34f;
         sound.play(Cue.SLAM);
-        shots.removeIf(shot -> shot.hostile && shot.pos.dst(slamOrigin) < SLAM_RADIUS);
+        float radius = slamRadius();
+        int level = run.level(Upgrade.QUAKE);
+        shots.removeIf(shot -> shot.hostile && shot.pos.dst(slamOrigin) < radius);
         for (Foe foe : foes) {
-            if (foe.summon > 0 || foe.health <= 0 || foe.pos.dst(slamOrigin) >= SLAM_RADIUS + foe.radius()) continue;
-            foe.stun = foe.boss ? 0.35f : 1.75f;
+            if (foe.summon > 0 || foe.health <= 0 || foe.pos.dst(slamOrigin) >= radius + foe.radius()) continue;
+            foe.stun = (foe.boss ? 0.35f : 1.75f) + level * 0.24f;
             foe.charge = foe.windup = 0;
-            hit(foe, run.damage * 2);
+            hit(foe, Math.round(run.damage * (2 + 2 * level) * power));
+        }
+        if (treasure != null) {
+            for (Vector2 barrel : new ArrayList<>(treasure.state.barrels)) {
+                if (barrel.dst(slamOrigin) <= radius + 14) explode(barrel);
+            }
+        }
+    }
+
+    private void explode(Vector2 center) {
+        if (!treasure.state.barrels.contains(center)) return;
+        treasure.removeBarrel(center, this);
+        blasts.add(new Blast(center));
+        sound.play(Cue.SLAM);
+        shake = 4;
+        if (hero.dst(center) <= BLAST_RADIUS) hurt(16);
+        for (Foe foe : foes) {
+            if (foe.summon <= 0 && foe.pos.dst(center) <= BLAST_RADIUS + foe.radius()) hit(foe, 75 + run.damage * 2);
+        }
+        for (Vector2 other : new ArrayList<>(treasure.state.barrels)) {
+            if (center.dst(other) < BLAST_RADIUS) explode(other);
         }
     }
 
@@ -263,15 +414,38 @@ final class Battle {
     void update(float dt, boolean evading) {
         dodging = evading;
         run.advance(dt);
+        blasts.removeIf(blast -> (blast.life -= dt) <= 0);
+        for (int i = walls.size() - 1; i >= 0; i--) {
+            Wall wall = walls.get(i);
+            if ((wall.life -= dt) <= 0) {
+                collisions.removeWall(wall.bounds);
+                walls.remove(i);
+            }
+        }
         paths.target(hero);
         shake = Math.max(0, shake - dt * 23);
         beamTime = Math.max(0, beamTime - dt);
         slamTime = Math.max(0, slamTime - dt);
         agePopups(dt);
-        if (echoDelay > 0 && (echoDelay -= dt) <= 0) shockwave();
+        if (dashing && run.has(Upgrade.RAMMING)) {
+            for (Foe foe : foes) {
+                if (foe.summon > 0 || Intersector.distanceSegmentPoint(dashStart, hero, foe.pos) > foe.radius() + 11) continue;
+                float duration = (foe.boss ? 0.4f : 1.2f) + 0.25f * run.level(Upgrade.RAMMING);
+                foe.stun = Math.max(foe.stun, duration);
+                foe.charge = foe.windup = 0;
+            }
+        }
+        if (run.channelTime > 0) channel(dt);
+        if (echoDelay > 0 && (echoDelay -= dt) <= 0) shockwave(run.effect(Upgrade.ECHO) / 100f);
         if (pending > 0 && (spawnTime -= dt) <= 0) {
             spawn();
-            spawnTime = 1.8f - run.wave * 0.14f;
+            spawnTime = Math.max(0.82f, 1.8f - run.wave * 0.14f);
+        }
+        if ((run.bossHealth > 0 || run.manaPotions == 0) && (manaSpawn -= dt) <= 0 && !run.tutorial) {
+            manaSpawn = 5;
+            if (drops.stream().noneMatch(drop -> drop.kind == MANA && drop.pos.dst2(hero) < 165 * 165)) {
+                drops.add(new Drop(MANA, findSpot(105, 165)));
+            }
         }
         if (charging != null && (spellDelay -= dt) <= 0) release();
         moveShots(dt);
@@ -279,7 +453,11 @@ final class Battle {
             Foe foe = foes.get(i);
             if (foe.health <= 0) {
                 foes.remove(i);
-            } else {
+            } else if (run.tutorial) {
+                foe.summon -= dt;
+                foe.flash -= dt;
+                foe.stun -= dt;
+            } else if (run.remaining > 0) {
                 updateFoe(foe, dt);
             }
         }
@@ -290,6 +468,14 @@ final class Battle {
             return;
         }
         collect(dt);
+        if (run.tutorial) {
+            if (foes.size() < 3) summonMinion(BRIAR);
+            if (run.lesson == 6) {
+                run.manaPotions = Math.max(1, run.manaPotions);
+                run.mana = Math.min(run.mana, run.maxMana - 15);
+            }
+            return;
+        }
         if (run.remaining == 0) finishWave();
         else if (pending == 0 && foes.isEmpty() && run.bossMax == 0) summonBoss();
     }
@@ -308,8 +494,14 @@ final class Battle {
                 Foe target = null;
                 for (Foe foe : foes) {
                     if (foe.summon > 0 || foe.health <= 0) continue;
-                    if (Intersector.distanceSegmentPoint(shot.pos, step, foe.pos) < foe.radius()
+                    if (Intersector.distanceSegmentPoint(shot.pos, step, foe.pos) < foe.radius() + strikeRadius()
                             && (target == null || shot.pos.dst2(foe.pos) < shot.pos.dst2(target.pos))) target = foe;
+                }
+                Vector2 barrel = firstBarrel(shot.pos, step);
+                if (barrel != null && (target == null || barrel.dst2(shot.pos) <= target.pos.dst2(shot.pos))) {
+                    explode(barrel);
+                    shots.remove(i);
+                    continue;
                 }
                 if (target != null) {
                     hit(target, shot.damage);
@@ -322,14 +514,24 @@ final class Battle {
         }
     }
 
+    private Vector2 firstBarrel(Vector2 start, Vector2 end) {
+        if (treasure == null) return null;
+        Vector2 closest = null;
+        for (Vector2 point : treasure.state.barrels) {
+            if (Intersector.distanceSegmentPoint(start, end, point) > 14 + strikeRadius()) continue;
+            if (closest == null || point.dst2(start) < closest.dst2(start)) closest = point;
+        }
+        return closest;
+    }
+
     private void updateFoe(Foe foe, float dt) {
         foe.flash = Math.max(0, foe.flash - dt);
         if ((foe.summon -= dt) > 0 || (foe.stun -= dt) > 0) return;
         float distance = foe.pos.dst(hero);
-        if (distance < foe.radius() + 5) hurt(foe.boss ? 18 : foe.charge > 0 ? 16 : 10);
+        if (foe.kind != MORLO && distance < foe.radius() + 5) hurt(foe.boss ? 18 : foe.charge > 0 ? 16 : 10);
         if (attacks.act(foe, dt, distance)) return;
         boolean ranged = foe.kind == WISP || foe.kind == MOTH || foe.kind == STORM_OWL
-                || foe.kind == FROST_QUEEN || foe.kind == BLOOM;
+                || foe.kind == FROST_QUEEN || foe.kind == BLOOM || foe.kind == TORRO || foe.kind == HEXFOX;
         if (ranged && distance < 164) {
             step.set(foe.pos).sub(hero).nor().rotateDeg(distance < 100 ? 30 : 90);
         } else {
@@ -342,7 +544,7 @@ final class Battle {
             float gap = foe.pos.dst(other.pos);
             if (gap < spacing) step.mulAdd(force.set(foe.pos).sub(other.pos).nor(), 1.5f * (1 - gap / spacing));
         }
-        float speed = foe.boss ? (foe.enraged() ? 77 : 54) : ranged ? 53 : 46 + 7 * run.wave;
+        float speed = foe.boss ? (foe.enraged() ? 77 : 54) : ranged ? 53 : 46 + 7 * Math.min(run.wave, 9);
         moveFoe(foe, step.limit(1), speed * dt);
     }
 
@@ -353,7 +555,7 @@ final class Battle {
     private void hit(Foe foe, int damage) {
         if (foe.health <= 0) return;
         boolean alreadyEnraged = foe.enraged();
-        if (run.has(Upgrade.EXECUTE) && foe.health * 10 <= foe.maxHealth * 3) damage += damage / 2;
+        if (foe.health * 10 <= foe.maxHealth * 3) damage += Math.round(damage * run.effect(Upgrade.EXECUTE) / 100f);
         foe.health = Math.max(0, foe.health - damage);
         foe.flash = 0.115f;
         shake = Math.max(shake, foe.health == 0 ? 2.4f : 1.6f);
@@ -370,30 +572,35 @@ final class Battle {
         }
         if (foe.health == 0) {
             run.kill();
-            drops.add(new Drop(COIN, foe.pos));
-            if (run.kills % 5 == 0) {
-                drops.add(new Drop(run.kills % 10 == 0 ? HEALTH : MANA, foe.pos));
+            if (foe.boss) {
+                // Swampy's summoned allies vanish along with their summoner.
+                for (Foe other : foes) other.health = 0;
+                run.remaining = 0;
             }
+            drops.add(new Drop(COIN, foe.pos));
+            if (run.kills % 3 == 0) drops.add(new Drop(MANA, foe.pos));
+            if (run.kills % 10 == 0) drops.add(new Drop(HEALTH, foe.pos));
         }
     }
 
     boolean hurt(int amount) {
-        if (run.health <= 0 || run.invulnerable > 0 || dodging) return false;
+        if (run.tutorial || run.health <= 0 || run.invulnerable > 0 || dodging) return false;
         if (run.has(Upgrade.AEGIS) && run.shieldCooldown <= 0) {
-            run.shieldCooldown = RunState.SHIELD_SECONDS;
+            run.shieldCooldown = run.effect(Upgrade.AEGIS);
             run.invulnerable = 0.6f;
             popups.add(new Popup(hero, "BLOCK", MANA));
             sound.play(Cue.SHIELD);
             return false;
         }
-        if (run.has(Upgrade.ARMOR)) amount = Math.max(1, amount - 3);
+        amount = Math.round(amount * (1 + Math.max(0, run.wave - 5) * 0.026f));
+        amount = Math.max(1, amount - run.effect(Upgrade.ARMOR));
         run.health = Math.max(0, run.health - amount);
         run.invulnerable = 0.82f;
         shake = 3.2f;
         popups.add(new Popup(hero, "-" + amount, EMBER));
         if (run.health == 0 && run.has(Upgrade.PHOENIX) && !run.revived) {
             run.revived = true;
-            run.health = Math.round(run.maxHealth * 0.30f);
+            run.health = Math.round(run.maxHealth * run.effect(Upgrade.PHOENIX) / 100f);
             run.invulnerable = 2;
             run.notice("Phoenix revived you!");
             sound.play(Cue.POTION);
@@ -406,6 +613,8 @@ final class Battle {
     private void collect(float dt) {
         for (int i = drops.size() - 1; i >= 0; i--) {
             Drop drop = drops.get(i);
+            if (drop.kind == MANA && run.manaPotions >= RunState.POTION_LIMIT) continue;
+            if (drop.kind == HEALTH && run.healthPotions >= RunState.POTION_LIMIT) continue;
             float distance = drop.pos.dst(hero);
             if (distance > 83) continue;
             drop.pos.lerp(hero, Math.min(1, dt * 10));
@@ -425,25 +634,31 @@ final class Battle {
     }
 
     private void finishWave() {
-        for (Drop drop : drops) grant(drop.kind);
+        for (Drop drop : drops) if (drop.kind == COIN) grant(drop.kind);
         drops.clear();
         shots.clear();
-        attacks.zones.clear();
+        attacks.clear();
+        walls.clear();
+        collisions.clearWalls();
+        blasts.clear();
+        foes.clear();
         charging = null;
-        echoDelay = beamTime = slamTime = shake = 0;
+        echoDelay = beamTime = slamTime = shake = run.channelTime = 0;
         run.chain = 0;
         run.chainTime = run.frenzy = run.chilled = run.bloodRush = 0;
-        run.clearGold = 10 + run.wave * 3;
+        run.clearGold = 10 + Math.min(run.wave, 10) * 3;
         run.coins += run.clearGold;
         run.noticeTime = 0;
-        if (run.wave == RunState.WAVES) {
+        if (run.wave % 5 == 0) run.sigils++;
+        if (treasure != null) treasure.reroll(this);
+        run.health = Math.min(run.health + 20, run.maxHealth);
+        run.mana = run.maxMana;
+        run.intermission = true;
+        run.restTime = RunState.BREAK_SECONDS;
+        if (run.wave >= RunState.WAVES) {
             run.mode = Mode.WON;
             sound.play(Cue.WIN);
         } else {
-            run.health = Math.min(run.health + 20, run.maxHealth);
-            run.mana = run.maxMana;
-            run.intermission = true;
-            run.restTime = RunState.BREAK_SECONDS;
             run.mode = Mode.REST;
             celebration = 2f;
             sound.play(Cue.CLEAR);
