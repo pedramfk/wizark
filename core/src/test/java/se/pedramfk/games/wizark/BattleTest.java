@@ -1,0 +1,324 @@
+package se.pedramfk.games.wizark;
+
+import com.badlogic.gdx.maps.objects.RectangleMapObject;
+import com.badlogic.gdx.maps.tiled.TiledMap;
+import com.badlogic.gdx.maps.tiled.TiledMapTileLayer;
+import com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.math.Vector2;
+import org.junit.Test;
+import se.pedramfk.games.wizark.RunState.Ability;
+import se.pedramfk.games.wizark.RunState.Mode;
+import se.pedramfk.games.wizark.RunState.Upgrade;
+import se.pedramfk.games.wizark.sprites.CollisionMap;
+import se.pedramfk.games.wizark.sprites.GrovePaths;
+
+import static org.junit.Assert.*;
+import static se.pedramfk.games.wizark.GroveArt.Icon.*;
+
+public class BattleTest {
+    private final GroveSound sound = new GroveSound();
+    private final CollisionMap map = new CollisionMap(new TiledMap(), 1024, 1024);
+    private final Battle battle = new Battle(map, new GrovePaths(map), sound, 512, 512);
+    private final RunState run = battle.run;
+
+    private Battle.Foe enemy(float dx, float dy, int hp) {
+        Battle.Foe foe = new Battle.Foe(BRIAR, battle.hero.cpy().add(dx, dy), hp);
+        foe.summon = 0;
+        battle.foes.add(foe);
+        return foe;
+    }
+
+    private Battle.Foe boss(GroveArt.Icon kind) {
+        Battle.Foe foe = new Battle.Foe(kind, battle.hero.cpy().sub(160, 0), 200, true);
+        foe.summon = foe.attack = 0;
+        battle.foes.add(foe);
+        return foe;
+    }
+
+    private void buy(Upgrade... upgrades) {
+        run.coins = 200;
+        for (Upgrade upgrade : upgrades) assertTrue(run.buy(upgrade));
+    }
+
+    private void ticks(int count) {
+        for (int i = 0; i < count; i++) battle.update(0.05f, false);
+    }
+
+    @Test public void boltHitsOnlyFirstTargetAndCollectsGold() {
+        Battle.Foe second = enemy(32, 0, 60);
+        enemy(22, 0, 18);
+        assertTrue(battle.cast(Ability.BOLT, Vector2.X));
+        assertFalse(battle.cast(Ability.BOLT, Vector2.X));
+        battle.update(0.05f, false);
+        assertEquals(1, run.kills);
+        assertEquals(60, second.health);
+        assertTrue(battle.shake > 0);
+        battle.update(0.05f, false);
+        assertEquals(3, run.coins);
+    }
+
+    @Test public void beamPiercesInOneDirectionOnly() {
+        enemy(60, 0, 70);
+        enemy(122, 0, 70);
+        enemy(-80, 0, 70);
+        enemy(95, 70, 70);
+        assertTrue(battle.cast(Ability.BEAM, Vector2.X));
+        assertEquals(65, run.mana, 0.001f);
+        ticks(4);
+        assertEquals(2, run.kills);
+        assertEquals(2, battle.foes.size());
+        assertTrue(battle.beamTime > 0);
+    }
+
+    @Test public void slamStunsAndCancelsNearbyHostileShots() {
+        Battle.Foe foe = enemy(70, 0, 80);
+        battle.shots.add(new Battle.Shot(foe.pos, new Vector2(-60, 0), 10, EMBER));
+        assertTrue(battle.cast(Ability.SLAM, Vector2.X));
+        ticks(5);
+        assertTrue(foe.stun > 0);
+        assertEquals(44, foe.health);
+        assertTrue(battle.shots.isEmpty());
+    }
+
+    @Test public void dodgingAndDamageImmunityPreventStackingHits() {
+        enemy(5, 0, 60);
+        enemy(0, 5, 60);
+        battle.update(0.02f, true);
+        assertEquals(100, run.health);
+        battle.update(0.02f, false);
+        assertEquals(90, run.health);
+        run.health = 1;
+        run.invulnerable = 0;
+        battle.update(0.02f, false);
+        assertEquals(Mode.LOST, run.mode);
+    }
+
+    @Test public void potionsAndUpgradesRespectCostsAndCaps() {
+        assertFalse(run.drink(true));
+        assertEquals(1, run.healthPotions);
+        run.health = 88;
+        assertTrue(run.drink(true));
+        assertEquals(100, run.health);
+        assertFalse(run.drink(true));
+        run.mana = 1;
+        assertFalse(run.cast(Ability.BEAM));
+        assertTrue(run.drink(false));
+        assertTrue(run.cast(Ability.BEAM));
+        assertFalse(run.buy(Upgrade.HASTE));
+        run.coins = 100;
+        for (int i = 0; i < RunState.MAX_LEVEL; i++) assertTrue(run.buy(Upgrade.HASTE));
+        assertEquals(32, run.coins);
+        assertFalse(run.buy(Upgrade.HASTE));
+        assertEquals(run.duration(Ability.BEAM), run.cooldown(Ability.BEAM), 0.001f);
+        run.advance(4);
+        assertTrue(run.cast(Ability.BEAM));
+    }
+
+    @Test public void comboRefillsManaAndGrantsTemporaryTripleShot() {
+        run.mana = 0;
+        run.kill();
+        run.advance(4.1f);
+        assertEquals(0, run.chain);
+        for (int i = 0; i < 4; i++) run.kill();
+        assertEquals(run.maxMana, run.mana, 0.001f);
+        battle.cast(Ability.BOLT, Vector2.X);
+        assertEquals(3, battle.shots.size());
+        run.advance(5.1f);
+        battle.cast(Ability.BOLT, Vector2.X);
+        assertEquals(4, battle.shots.size());
+    }
+
+    @Test public void shieldRechargesButPhoenixOnlyRevivesOncePerWave() {
+        buy(Upgrade.AEGIS, Upgrade.ARMOR, Upgrade.PHOENIX);
+        assertFalse(battle.hurt(10));
+        assertEquals(100, run.health);
+        run.advance(1);
+        assertTrue(battle.hurt(10));
+        assertEquals(93, run.health);
+        run.advance(13);
+        assertFalse(battle.hurt(100));
+        run.advance(1);
+        assertTrue(battle.hurt(100));
+        assertTrue(run.revived);
+        assertEquals(30, run.health);
+        assertTrue(run.lowHealth());
+        run.advance(2);
+        battle.hurt(100);
+        assertEquals(0, run.health);
+        assertFalse(run.lowHealth());
+    }
+
+    @Test public void killsHealHastenAndRefreshTheFreeDash() {
+        run.health = 29;
+        run.cast(Ability.DASH);
+        buy(Upgrade.WIND, Upgrade.FLOW, Upgrade.LIFE, Upgrade.RUSH);
+        assertEquals(0.9f, run.cooldown(Ability.DASH), 0.001f);
+        run.mana = 0;
+        run.kill();
+        assertTrue(run.cast(Ability.DASH));
+        assertEquals(33, run.health);
+        assertFalse(run.lowHealth());
+        assertEquals(1.5f, run.speedMultiplier(), 0.001f);
+        run.advance(4);
+        assertEquals(1f, run.speedMultiplier(), 0.001f);
+    }
+
+    @Test public void deadeyeAlsoDoublesForkedBoltsOnTheFourthVolley() {
+        buy(Upgrade.FORK, Upgrade.FOURTH);
+        assertFalse(run.buy(Upgrade.FORK));
+        for (int i = 1; i <= 4; i++) {
+            assertTrue(battle.cast(Ability.BOLT, Vector2.X));
+            assertEquals(3, battle.shots.size());
+            int damage = i == 4 ? 36 : 18;
+            assertEquals(damage, battle.shots.get(0).damage);
+            assertEquals(Math.round(damage * 0.4f), battle.shots.get(1).damage);
+            assertTrue(battle.shots.get(1).velocity.y < 0 && battle.shots.get(2).velocity.y > 0);
+            battle.shots.clear();
+            run.advance(0.4f);
+        }
+    }
+
+    @Test public void wideBeamExecutesOnlyWeakenedTargets() {
+        buy(Upgrade.PRISM, Upgrade.EXECUTE);
+        Battle.Foe healthy = enemy(160, 32, 600);
+        Battle.Foe weak = enemy(240, 32, 600);
+        weak.health = 180;
+        battle.cast(Ability.BEAM, Vector2.X);
+        ticks(4);
+        assertEquals(474, healthy.health);
+        assertEquals(0, weak.health);
+    }
+
+    @Test public void echoRepeatsAtOriginalSlamPositionAfterDelay() {
+        buy(Upgrade.ECHO);
+        Battle.Foe foe = enemy(70, 0, 100);
+        battle.cast(Ability.SLAM, Vector2.X);
+        ticks(5);
+        battle.hero.add(300, 0);
+        ticks(11);
+        assertEquals(64, foe.health);
+        ticks(2);
+        assertEquals(28, foe.health);
+    }
+
+    @Test public void owlStaggersTwoFansOfFeathers() {
+        boss(STORM_OWL);
+        ticks(1);
+        assertEquals(9, battle.shots.size());
+        Battle.Shot fast = battle.shots.get(0);
+        Battle.Shot slow = battle.shots.get(5);
+        assertTrue(slow.hostile && fast.hostile);
+        assertEquals(FEATHER, slow.icon);
+        assertTrue(slow.velocity.len() < fast.velocity.len());
+        assertEquals(7.5f, slow.velocity.angleDeg() - fast.velocity.angleDeg(), 0.1f);
+    }
+
+    @Test public void enragedWardenFiresDenserRingsAndTargetsBothPositions() {
+        Battle.Foe warden = boss(WARDEN);
+        ticks(1);
+        assertEquals(9, battle.shots.size());
+        assertEquals(1, battle.attacks.zones.size());
+        battle.shots.clear();
+        battle.attacks.zones.clear();
+        warden.attack = 0;
+        warden.health = warden.maxHealth / 2;
+        ticks(1);
+        assertEquals(14, battle.shots.size());
+        assertEquals(2, battle.attacks.zones.size());
+        assertEquals(battle.hero, battle.attacks.zones.get(0).center);
+        assertEquals(warden.pos, battle.attacks.zones.get(1).center);
+    }
+
+    @Test public void scorpionCommitsToItsChargeAndVenomTargets() {
+        Battle.Foe scorpion = boss(SUN_SCORPION);
+        Vector2 start = scorpion.pos.cpy();
+        ticks(1);
+        assertTrue(scorpion.windup > 0);
+        assertEquals(2, battle.attacks.zones.size());
+        battle.hero.add(0, 130);
+        ticks(15);
+        assertEquals(start, scorpion.pos);
+        assertTrue(scorpion.charge > 0);
+        ticks(10);
+        assertTrue(scorpion.pos.x > battle.hero.x);
+        assertEquals(start.y, scorpion.pos.y, 0.001f);
+        assertEquals(100, run.health);
+    }
+
+    @Test public void iceWarnsBeforeDamageAndChillsTemporarily() {
+        boss(FROST_QUEEN);
+        ticks(20);
+        assertEquals(5, battle.attacks.zones.size());
+        assertEquals(100, run.health);
+        ticks(3);
+        assertEquals(87, run.health);
+        assertEquals(0.6f, run.speedMultiplier(), 0.001f);
+        ticks(10);
+        assertTrue(battle.attacks.zones.isEmpty());
+        run.advance(2);
+        assertEquals(1f, run.speedMultiplier(), 0.001f);
+    }
+
+    @Test public void clearingEveryWaveAwardsLootAndEndsInVictory() {
+        for (int wave = 1; wave <= RunState.WAVES; wave++) {
+            battle.startWave();
+            assertEquals(wave, run.wave);
+            assertEquals(0, run.bossHealth);
+            assertEquals(run.stage().pack.length + 1, run.remaining);
+            assertFalse(run.intermission);
+            int bosses = 0;
+            for (int i = 0; i < 600 && run.mode == Mode.PLAYING; i++) {
+                for (Battle.Foe foe : battle.foes) {
+                    if (foe.boss) {
+                        assertEquals(1, run.remaining);
+                        assertEquals(run.stage().boss, foe.kind);
+                        assertEquals(run.stage().bossHP, run.bossHealth);
+                        bosses++;
+                    }
+                    foe.summon = 0;
+                    battle.shots.add(new Battle.Shot(foe.pos, new Vector2(1, 0), 2000, BOLT));
+                }
+                battle.update(0.05f, false);
+            }
+            assertEquals(1, bosses);
+            assertEquals(wave == RunState.WAVES ? Mode.WON : Mode.REST, run.mode);
+            assertTrue(battle.drops.isEmpty());
+            assertEquals(0, run.remaining);
+            if (wave < RunState.WAVES) {
+                assertEquals(RunState.BREAK_SECONDS, run.restTime, 0);
+                assertTrue(battle.celebration > 0);
+                battle.rest(3);
+                assertEquals(0, battle.celebration, 0);
+                run.openShop(RunState.Shop.COTTAGE);
+                run.closeShop();
+                assertEquals(Mode.REST, run.mode);
+                assertEquals(RunState.BREAK_SECONDS - 3, run.restTime, 0);
+                battle.rest(RunState.BREAK_SECONDS);
+                assertEquals(0, run.restTime, 0);
+            }
+        }
+        assertEquals(0, run.bossHealth);
+        assertTrue(run.coins >= run.kills * 3);
+    }
+
+    @Test public void pathAroundWallKeepsFootBoxClear() {
+        TiledMap tiled = new TiledMap();
+        TiledMapTileLayer layer = new TiledMapTileLayer(10, 10, 32, 32);
+        StaticTiledMapTile wall = new StaticTiledMapTile((TextureRegion) null);
+        wall.getObjects().add(new RectangleMapObject(0, 0, 32, 128));
+        layer.setCell(4, 2, new TiledMapTileLayer.Cell().setTile(wall));
+        tiled.getLayers().add(layer);
+        CollisionMap collision = new CollisionMap(tiled, 320, 320);
+        GrovePaths paths = new GrovePaths(collision);
+        Vector2 goal = new Vector2(226, 120), pos = new Vector2(70, 120), step = new Vector2();
+        paths.target(goal);
+        assertFalse(paths.reachable(140, 120));
+        for (int i = 0; i < 250 && pos.dst(goal) > 3; i++) {
+            paths.steer(pos, step);
+            collision.move(pos, step.scl(2));
+            assertFalse(pos.x > 122 && pos.x < 166 && pos.y > 60 && pos.y < 196);
+        }
+        assertTrue(pos.dst(goal) <= 3);
+    }
+}

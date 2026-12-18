@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.11.2" orientation="orthogonal" renderorder="right-down" width="60" height="40" tilewidth="32" tileheight="32" infinite="0" nextlayerid="4" nextobjectid="1">
+ <tileset firstgid="1" source="../starlight-grove-mist/terrain.tsx"/>
+ <layer id="3" name="Tile Layer 0" width="60" height="40">
+  <data encoding="base64" compression="zlib">
+   eJzt1jsOgCAQRdGJpcvEXml19VoTGYZP9XJJbknIKRhIZpYaHRZfW7Dz6yrKHftHK8/8K+PFixcvXrx48eLFixfvAu8erOaN7o+EFy/euXlVO1tlXuHFq+r1Zoe6tzQrej2zotd7E9W96ve39c9R87bCixfvfHegR8i7euHFixcvXrwjvaa/Bmk=
+  </data>
+ </layer>
+ <layer id="1" name="Tile Layer 1" width="60" height="40">
+  <data encoding="base64" compression="zlib">
+   eJztmj0OgjAYQFvjvTyMBqPGQRO5C4N6FhWNkzqqUVcXD+HXUEIDtJSkSlu+l7yhlBCexPoDhOixAbcV7jSP5QIn8FzhpbGzM4/Y28uJve6DvdiLve6CvdiLve6CvcXed2NnZx5Vr6gvYC/2tqU33e7r/xv4eZT1DikhI3BJi8dg2/rgtGTONnR7A0lrCpsLHO+lBHtlYO9/icE9eODjo2Q/X3of4BN8VeznSy9Ddk1F6qzPMtZ8runeFFV3nd5Vric/tqVXhW7vAFomFY4d6u0S/D7ZIe3qFddn29G5j838ED96dX/Hq3Tp/Wu6N7Z87TXdu6BJc8S7Y2rXa/CL3ohmnbEwtgGd51B0FXvLum241lfwZsg7GNLEOTcscdZg8xcNDTf/
+  </data>
+ </layer>
+ <layer id="2" name="Tile Layer 2" width="60" height="40">
+  <data encoding="base64" compression="zlib">
+   eJzt2TsKwDAMBFH5kAkhv/sfI6TeIioc0NozoFboNW4ckWtrEefHXC25zKAlYVnx2oZXw+sbXg2vb3g1vL7hHTu8Y4dXm+29wusbXg2vb3g1vL7h1fD6hlfDW6/Mv+47+yDenjfirRfeGrv+akbv0WluA+9sPYQJJhs=
+  </data>
+ </layer>
+</map>

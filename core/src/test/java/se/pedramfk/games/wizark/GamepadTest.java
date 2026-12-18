@@ -1,0 +1,111 @@
+package se.pedramfk.games.wizark;
+
+import com.badlogic.gdx.controllers.Controller;
+import com.badlogic.gdx.controllers.ControllerMapping;
+import org.junit.Test;
+
+import java.lang.reflect.Proxy;
+
+import static org.junit.Assert.*;
+import static se.pedramfk.games.wizark.Gamepad.Button.*;
+
+public class GamepadTest {
+    private final Gamepad pad = new Gamepad();
+    private final float[] axes = new float[6];
+    private final boolean[] buttons = new boolean[15];
+    // SDL stick axes, face buttons, minus/plus, shoulders and D-pad.
+    private final ControllerMapping mapping = new ControllerMapping(
+            0, 1, 2, 3, 0, 1, 2, 3, 4, 6, 9, -1, 10, -1, 7, 8, 11, 12, 13, 14) {};
+    private final Controller usb = (Controller) Proxy.newProxyInstance(Controller.class.getClassLoader(),
+            new Class<?>[]{Controller.class}, (proxy, method, args) -> {
+                switch (method.getName()) {
+                    case "getMapping": return mapping;
+                    case "getAxisCount": return axes.length;
+                    case "getAxis": return axes[(int) args[0]];
+                    case "getButton": return buttons[(int) args[0]];
+                    default: throw new AssertionError(method);
+                }
+            });
+
+    @Test public void sticksFilterDriftAndAllowIndependentMovementAndAim() {
+        axes[0] = axes[1] = 0.1f;
+        axes[2] = 0.18f;
+        pad.read(usb, false, false);
+        assertTrue(pad.move.isZero());
+        assertTrue(pad.aim.isZero());
+
+        axes[0] = 0.6f;
+        axes[1] = 0;
+        pad.read(usb, false, false);
+        assertEquals(0.5f, pad.move.x, 0.001f);
+        assertEquals(1, pad.aim.x, 0.001f);
+
+        axes[0] = 1;
+        axes[1] = 1;
+        axes[2] = 0;
+        axes[3] = -0.75f;
+        pad.read(usb, false, false);
+        assertEquals(1, pad.move.len(), 0.001f);
+        assertTrue(pad.move.y < 0);
+        assertEquals(1, pad.aim.y, 0.001f);
+    }
+
+    @Test public void triggersAndFaceButtonsSupportContinuousFireAndSingleDash() {
+        axes[4] = axes[5] = 1;
+        pad.read(usb, false, false);
+        assertTrue(pad.pressed(DASH));
+        assertTrue(pad.down(FIRE));
+        pad.read(usb, false, false);
+        assertFalse(pad.pressed(DASH));
+        assertTrue(pad.down(FIRE));
+
+        axes[4] = axes[5] = 0;
+        pad.read(usb, false, false);
+        assertFalse(pad.down(FIRE));
+        buttons[mapping.buttonX] = buttons[mapping.buttonY] = true;
+        pad.read(usb, false, false);
+        assertTrue(pad.pressed(DASH));
+        assertTrue(pad.down(FIRE));
+    }
+
+    @Test public void heldMovementDoesNotChangeShopSelectionAndHoldingAOnlyBuysOnce() {
+        axes[0] = 1;
+        pad.read(usb, false, false);
+        pad.read(usb, false, true);
+        assertEquals(0, pad.selectedUpgrade);
+        axes[0] = 0;
+        buttons[mapping.buttonDpadRight] = true;
+        pad.read(usb, false, true);
+        assertEquals(1, pad.selectedUpgrade);
+        axes[1] = 1;
+        pad.read(usb, false, true);
+        assertEquals(3, pad.selectedUpgrade);
+        buttons[mapping.buttonA] = true;
+        pad.read(usb, false, true);
+        assertTrue(pad.pressed(A));
+        pad.read(usb, false, true);
+        assertFalse(pad.pressed(A));
+    }
+
+    @Test public void keyboardAndControllerCanTakeTurnsAndUnplugClearsInput() {
+        pad.read(usb, false, false);
+        assertTrue(pad.active);
+        pad.read(usb, true, false);
+        axes[1] = 0.03f;
+        pad.read(usb, false, false);
+        assertFalse(pad.active);
+        buttons[mapping.buttonStart] = true;
+        axes[5] = 1;
+        pad.read(usb, false, false);
+        assertTrue(pad.active);
+        assertTrue(pad.pressed(PLUS));
+        pad.read(null, false, false);
+        assertTrue(pad.disconnected);
+        assertFalse(pad.down(FIRE));
+        assertFalse(pad.active);
+        pad.read(null, false, false);
+        assertFalse(pad.disconnected);
+        pad.read(usb, false, false);
+        assertTrue(pad.pressed(PLUS));
+    }
+}

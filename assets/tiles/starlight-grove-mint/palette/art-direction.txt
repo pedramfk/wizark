@@ -1,0 +1,10 @@
+PASTEL EDITION
+
+The built-in image generator produced a color study of the original bridge
+preview. The game renderer uses the new palette and the original pixel
+geometry. The preview shows the wizard and the tiles together. The two
+asset packs can be used independently.
+
+Color study prompt
+
+Make a precise palette edit of this original top-down pixel game scene. Keep the existing composition, camera, scale and pixel-art style exactly, with the tiny indigo wizard on the left looking toward the chest across a wooden bridge, cottage and blossom tree unchanged. This is a color study for a new palette, so the change should be entirely in color. Shift this moody cool palette a little warmer and more pastel. Replace every mint or teal cast with gentle natural tones. Aim for a soft sunlit pastoral storybook spring morning with sharp, deliberately placed squares of pixel color. Grass is light warm pear-sage green (#A4B489), pine tops muted moss and olive green with dusky spruce shadows, water a soft powdery periwinkle blue (#86A4C7) with pale blue ripples. Use blush pink and creamy warm peaches for blossoms, pale apricot sand paths, soft honey wood, dusty lavender-slate roofs, lilac grey rocks, gentle butter-yellow lights. Keep the wizard popping with a deep muted blueberry hat, a little coral rose scarf and a very small pale lilac star instead of mint magic. Keep the darkest outlines a warm ink-plum for readability. Maintain strong contrast where needed and rich shadow values. No mint, aqua or turquoise anywhere, no neon green. Preserve clean low-res pixel clusters, no airbrush, color filter, haze, bloom, gradients, blur, vignette or grain. No text, UI, borders, extra objects or swatches. Keep all four original edges of the screen and its wide aspect ratio.

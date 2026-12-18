@@ -1,0 +1,100 @@
+GIMP Palette
+Name: Mist Core
+Columns: 8
+#
+ 88 121 103  Meadow 1
+101 136 121  Meadow 2
+116 152 135  Meadow 3
+121 157 139  Meadow 4
+125 161 141  Meadow 5
+145 174 145  Meadow 6
+167 191 150  Meadow 7
+188 205 159  Meadow 8
+ 32  35  47  Fir 1
+ 36  52  58  Fir 2
+ 48  75  72  Fir 3
+ 57  90  81  Fir 4
+ 70 104  91  Fir 5
+ 80 117 100  Fir 6
+ 94 130 107  Fir 7
+117 155 125  Fir 8
+ 32  35  47  Blossom 1
+ 67  55  68  Blossom 2
+118  82  91  Blossom 3
+162 110 116  Blossom 4
+198 140 142  Blossom 5
+227 169 167  Blossom 6
+238 190 187  Blossom 7
+245 211 200  Blossom 8
+134 101  82  Sandstone 1
+161 130 105  Sandstone 2
+198 162 130  Sandstone 3
+206 169 138  Sandstone 4
+209 173 142  Sandstone 5
+218 185 151  Sandstone 6
+225 196 164  Sandstone 7
+239 218 181  Sandstone 8
+ 58  48  53  Timber 1
+ 83  61  59  Timber 2
+114  83  73  Timber 3
+148 110  86  Timber 4
+165 124  96  Timber 5
+189 150 116  Timber 6
+217 180 139  Timber 7
+233 210 167  Timber 8
+ 60  89 116  River 1
+ 73 110 142  River 2
+ 93 131 167  River 3
+ 97 136 173  River 4
+101 140 176  River 5
+123 160 187  River 6
+147 180 201  River 7
+210 230 223  River 8
+ 87 103 115  Slate 1
+100 118 131  Slate 2
+110 128 141  Slate 3
+117 135 149  Slate 4
+121 139 151  Slate 5
+132 150 160  Slate 6
+155 171 176  Slate 7
+188 195 191  Slate 8
+132  65  62  Embers 1
+154  79  75  Embers 2
+171  91  79  Embers 3
+179  98  80  Embers 4
+191 112  86  Embers 5
+213 130  95  Embers 6
+228 158 111  Embers 7
+245 198 142  Embers 8
+ 27  27  43  Wizard 1
+ 34  36  55  Wizard 2
+ 44  45  72  Wizard 3
+ 57  62  97  Wizard 4
+ 80  89 129  Wizard 5
+104 117 156  Wizard 6
+140 155 187  Wizard 7
+180 191 211  Wizard 8
+ 27  27  43  Scarf 1
+ 58  42  53  Scarf 2
+ 80  40  56  Scarf 3
+118  50  68  Scarf 4
+167  70  81  Scarf 5
+200  90  88  Scarf 6
+222 120 101  Scarf 7
+243 160 128  Scarf 8
+ 27  27  43  Brass 1
+ 58  42  53  Brass 2
+ 86  60  64  Brass 3
+145  98  70  Brass 4
+197 142  84  Brass 5
+228 181 109  Brass 6
+245 216 153  Brass 7
+255 240 205  Brass 8
+ 27  27  43  Magic 1
+ 44  67  84  Magic 2
+ 55  96 115  Magic 3
+ 72 129 139  Magic 4
+103 170 162  Magic 5
+139 205 183  Magic 6
+185 229 205  Magic 7
+242 249 230  Magic 8

@@ -1,0 +1,13 @@
+MIST  /  Color study
+
+The original village layout provided the reference for Village-Study.png.
+The built-in image generator produced the study. A native pixel renderer
+applied the new colors to the original wizard and tileset layouts. Use the
+sheets in wizard-pack and starlight-grove when importing into a game.
+
+The quieter outdoor colors take inspiration from the screenshots here.
+https://store.steampowered.com/app/2542170/MOONSHIRE/?l=swedish
+
+Color study prompt
+
+Recolor this existing original 2D pixel-art game screenshot. This is a palette study for the supplied top-down fantasy village. Keep the exact same scene, framing, placement, proportions and silhouettes, including the little pointy-hatted wizard with the scarf on the path to the left of the bridge, the wooden buildings, the camp, the portal and all trees. Change the colors markedly. Aim for a restful, light, atmospheric indie pixel adventure in overcast spring daylight, quiet large planes of color with restrained values and very readable dark ink silhouettes. Reduce saturation and eliminate neon throughout the artwork. Use low contrast, flat tiles of desaturated eucalyptus green #7EA491 for grass, lighter sage for grass flecks, deep dusty pine trees, muted misty fern treetops, powder-pink blossom trees in place of luminous purple, cornflower slate blue #678DB3 water with very subtle pale ripples, pale warm sandstone paths #CEAD8D, mushroom brown wood, blue-grey stone, and softly dusty indigo roof tiles. Highlights should be warm ivory. Keep most tones restrained and close in value. Keep the small wizard highly legible with a dark inky outline, a muted midnight blue pointed hat and cloak and a small brick-red scarf. Reserve small warm lights for pickups/windows, pale sea glass for the portal and crystals. Use deliberate pixel clusters with clean sharp edges, crisp authentic low-res pixel art, and a small cohesive palette. No gradient, lighting bloom, grain filters, vignettes or painterly texture. No added text, letters, labels, swatches or user interface. Preserve the full image and its landscape aspect ratio.

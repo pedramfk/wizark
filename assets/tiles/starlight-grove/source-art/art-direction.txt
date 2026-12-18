@@ -1,0 +1,25 @@
+Starlight Grove
+
+The built-in image generator created the two reference boards below.
+The asset pipeline packed those objects into individual game tiles.
+The terrain, connecting pieces and effects are drawn on the native pixel grid.
+Use the runtime sheets in the main folder for maps.
+
+Landmarks
+
+Create a professional, beautiful pixel-art game asset sheet of environment tiles for a top-down fantasy wizard adventure game. Use the attached sheet exclusively as character scale, viewing angle and pixel style reference. Do NOT draw the wizard, any characters, words, typography, UI, floor, landscape, dividers or labels. Draw a new SQUARE transparent PNG containing EXACTLY 16 distinct large isolated scenery sprites in a precise 4-column × 4-row grid. Each cell has one complete object with thick clear empty transparent margins around all edges. Same front-facing three-quarter top-down projection as a 2D overhead 16-bit action RPG. Parallel verticals, roofs visible, straight horizontal front edges, NO isometric diamonds. Strict professional hand-pixeled look at about 64x64 real square pixels per object, nearest-neighbor enlarged, pixel stairs, strong dark indigo one pixel outlines and little stepped glints. Large intentional solid pixel clusters, bright saturated sunlit leaf tips, teal and purple shadows, lavender-gray stone. Soft sunlight from upper left. No anti-aliasing, no ambient haze, no airbrush, no background. Gorgeous detailed yet highly readable game art.
+Row 1 left to right — chunky round lime green oak with layered leafy canopy and gnarled woody trunk; tall deep emerald tiered fir tree; magical lilac-purple flowering tree with twisted trunk and few teal lights; a bare gnarled brown dead tree with two red shelf mushrooms.
+Row 2 left to right — moss-growing cracked stone portal arch with swirling aqua energy and golden diamond crest; a freestanding dark stone staircase dungeon entrance set into a mound of boulders and tufts of grass; ancient hooded stone mage statue holding a turquoise crystal orb on a plinth; round stone water well with a shingled blue roof and wooden crank.
+Row 3 left to right — a cozy wizard cottage with big curled indigo shingle roof, chimney, warm golden window and red round door; a tall round fantasy stone tower with a pointed violet roof and a gold pennant; small red and cream striped merchant stall with books and potions; a round raised fountain of luminous blue water with an upright stone obelisk.
+Row 4 left to right — an ancient gray stone monolith carved with a glowing mint diamond rune and vines; a large cluster of faceted cyan crystals growing from gray stone; pile of three mossy boulders with tiny purple flowers; a gigantic red fly agaric mushroom with white spots and two smaller ones.
+Keep the objects centered and completely separated. No sprites cut off. The sprite array itself is the entire image.
+
+Small props
+
+Use the first image as the art direction sample for a brand new companion sprite sheet of SMALL game objects. Same precise overhead front-facing oblique perspective, rich jewel colors, bold deep indigo pixel outlines, top left light. Do not copy any objects from the reference. Create a square transparent pixel art game sprite sheet with exactly 5 equally spaced columns by exactly 5 equally spaced rows. 25 individual sprites, single object centered inside each of 25 invisible cells. Leave a generous clear gap of 15% between sprites. All objects drawn as true low-res 28×28 pixel art in the style of a masterfully pixelled 16-bit fantasy RPG, upscaled without antialiasing. Chunky square pixel clusters, hard edges, graphic shading, few colors. Small clean items with no scenery, no labels, letters, grid, backgrounds or borders. Isolated objects only.
+Top row: (1) round green leafy bush with red berries (2) tree stump with cut growth rings (3) horizontal felled log with two leaves (4) tuft of pink wildflowers (5) gray pointy boulder.
+Second row: (1) nailed wooden box with diagonal plank (2) wooden barrel with iron bands (3) brown sack of gold coins (4) wooden right-pointing arrow signpost without text (5) red canvas camping tent with the flap open.
+Third row: (1) closed gold-banded wooden treasure chest (2) identical chest open with gold glistening inside (3) dark iron cauldron with bubbling green potion (4) lit campfire on crossed logs (5) anvil on oak chopping block.
+Fourth row: (1) mossy broken marble column (2) gray round-topped gravestone with carved four-point star (3) metal floor trap with silver spikes coming up (4) thick coiled thorny vine bramble barricade (5) fire bowl brazier on low stone pedestal.
+Bottom row: (1) red healing potion bottle with cork (2) blue mana potion bottle with cork (3) a single little gold dungeon key tilted diagonally (4) a magic open spellbook (5) a single large gold coin with star stamp.
+Everything must fit in the frame and be separated by plenty of transparent space. Exactly five rows with five objects each.

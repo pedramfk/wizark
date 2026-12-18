@@ -1,0 +1,349 @@
+package se.pedramfk.games.wizark.sprites;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input;
+import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.Texture.TextureFilter;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.maps.MapLayer;
+import com.badlogic.gdx.maps.MapObject;
+import com.badlogic.gdx.maps.objects.PointMapObject;
+import com.badlogic.gdx.maps.tiled.TiledMap;
+import com.badlogic.gdx.math.Vector2;
+import com.badlogic.gdx.math.Vector3;
+import com.badlogic.gdx.utils.JsonReader;
+import com.badlogic.gdx.utils.JsonValue;
+
+import se.pedramfk.games.wizark.RunState.Ability;
+
+import java.util.ArrayList;
+import java.util.List;
+
+
+public final class Player {
+
+    private static final String WIZARD_PATH = "sprites/wizard/v2/strips/";
+    private static final int FRAME_SIZE = 96;
+    private static final float ACTION_FRAME_DURATION = 0.055f;
+    private static final float PLAYER_SPEED = 148f;
+    private static final float DASH_SPEED = 520f;
+    private static final int DASH_MOVE_START_FRAME = 2;
+    private static final int DASH_MOVE_END_FRAME = 6;
+    private static final float PLAYER_PIVOT_FROM_BOTTOM = 35f;
+    private static final float[] JUMP_SHADOW_WIDTHS = {24f, 24f, 20f, 18f, 16f, 20f, 24f, 24f};
+    private static final String[] DIRECTIONS = {"E", "NE", "N", "NW", "W", "SW", "S", "SE"};
+
+    private final List<Texture> textures = new ArrayList<Texture>();
+    private final TextureRegion[][] idleFrames = new TextureRegion[8][8];
+    private final TextureRegion[][] runFrames = new TextureRegion[8][8];
+    private final TextureRegion[][] jumpFrames = new TextureRegion[8][8];
+    private final Texture jumpShadow;
+    private final TextureRegion[][] strikeFrames = new TextureRegion[8][8];
+    private final TextureRegion[][] dashFrames = new TextureRegion[8][8];
+    private final TextureRegion[][] beamFrames = new TextureRegion[8][8];
+    private final TextureRegion[][] slamFrames = new TextureRegion[8][8];
+    private final float[] idleFrameDurations = new float[8];
+    private final float[] runFrameDurations = new float[8];
+    private final float[] jumpFrameDurations = new float[8];
+    private final Vector2 position = new Vector2();
+    private final Vector2 moveTarget = new Vector2();
+    private final Vector2 movement = new Vector2();
+    private final Vector2 aim = new Vector2(0, -1);
+    private final Vector2 dashDirection = new Vector2();
+    private final Vector3 mouseWorld = new Vector3();
+    private final CollisionMap collisions;
+    private final float mapWidth;
+    private final float mapHeight;
+
+    private int facing = 6;
+    private float locomotionTime;
+    private float actionTime;
+    private float jumpDuration;
+    private boolean movingToTarget;
+    private boolean moving;
+    private TextureRegion[][] activeActionFrames;
+
+    public Player(TiledMap map, CollisionMap collisions) {
+
+        mapWidth = collisions.width;
+        mapHeight = collisions.height;
+
+        loadFrames("idle", idleFrames);
+        loadFrames("run", runFrames);
+        loadFrames("jump", jumpFrames);
+        jumpShadow = createJumpShadow();
+        loadFrames("strike", strikeFrames);
+        loadFrames("dash", dashFrames);
+        loadFrames("beam", beamFrames);
+        loadFrames("slam", slamFrames);
+        loadLocomotionFrameDurations();
+
+        this.collisions = collisions;
+        reset(map);
+    }
+
+    public void reset(TiledMap map) {
+        position.set(mapWidth * 0.5f, mapHeight * 0.5f);
+        relocate(map, "spawn");
+    }
+
+    public void relocate(TiledMap map, String marker) {
+        facing = 6;
+        aim.set(0, -1);
+        moving = movingToTarget = false;
+        activeActionFrames = null;
+        locomotionTime = actionTime = 0;
+        MapLayer markers = map.getLayers().get("Gameplay markers");
+        if (markers != null) {
+            for (MapObject object : markers.getObjects()) {
+                if (marker.equalsIgnoreCase(object.getName()) && object instanceof PointMapObject) {
+                    position.set(((PointMapObject) object).getPoint());
+                    break;
+                }
+            }
+        }
+        collisions.clamp(position);
+    }
+
+    public void update(float delta, OrthographicCamera camera, Vector2 stickMove, Vector2 stickAim, float speedMultiplier) {
+        boolean wasMoving = moving;
+        moving = false;
+        if (stickMove != null) {
+            movingToTarget = false;
+            if (!stickAim.isZero()) aim.set(stickAim);
+        } else {
+            updateCamera(camera);
+            mouseWorld.set(Gdx.input.getX(), Gdx.input.getY(), 0f);
+            camera.unproject(mouseWorld);
+            movement.set(mouseWorld.x - position.x, mouseWorld.y - position.y - 16f);
+            if (movement.len2() > 4f) aim.set(movement).nor();
+        }
+
+        if (activeActionFrames != null) {
+            float previousActionTime = actionTime;
+            actionTime += delta;
+            if (activeActionFrames == dashFrames) {
+                moveDuringDash(previousActionTime, actionTime);
+            }
+            float duration = activeActionFrames == jumpFrames
+                    ? jumpDuration : activeActionFrames[facing].length * frameDuration();
+            if (actionTime >= duration) {
+                activeActionFrames = null;
+            }
+        }
+
+        if (casting()) {
+            locomotionTime = 0;
+            return;
+        }
+
+        if (stickMove != null) {
+            movement.set(stickMove);
+        } else {
+            movement.set(0f, 0f);
+            if (Gdx.input.isKeyPressed(Input.Keys.LEFT) || Gdx.input.isKeyPressed(Input.Keys.A)) movement.x -= 1f;
+            if (Gdx.input.isKeyPressed(Input.Keys.RIGHT) || Gdx.input.isKeyPressed(Input.Keys.D)) movement.x += 1f;
+            if (Gdx.input.isKeyPressed(Input.Keys.DOWN) || Gdx.input.isKeyPressed(Input.Keys.S)) movement.y -= 1f;
+            if (Gdx.input.isKeyPressed(Input.Keys.UP) || Gdx.input.isKeyPressed(Input.Keys.W)) movement.y += 1f;
+            movement.nor();
+
+            if (Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
+                moveTarget.set(mouseWorld.x, mouseWorld.y);
+                collisions.clamp(moveTarget);
+                movingToTarget = true;
+            }
+        }
+
+        float distance = PLAYER_SPEED * speedMultiplier * delta;
+        float fromX = position.x, fromY = position.y;
+        if (movement.len2() > 0f) {
+            movingToTarget = false;
+            setFacing(movement.x, movement.y);
+            moving = collisions.move(position, movement.scl(distance));
+        } else if (movingToTarget) {
+            movement.set(moveTarget).sub(position).limit(distance);
+            if (!movement.isZero()) {
+                setFacing(movement.x, movement.y);
+            }
+            moving = collisions.move(position, movement);
+            movingToTarget = moving && !position.epsilonEquals(moveTarget, 0.001f);
+        } else {
+            setFacing(aim.x, aim.y);
+        }
+        // Use the movement that survived collisions, including sliding along walls.
+        movement.set(position.x - fromX, position.y - fromY);
+        if (activeActionFrames == strikeFrames) setFacing(aim.x, aim.y);
+
+        if (wasMoving == moving) {
+            locomotionTime += delta;
+        } else {
+            locomotionTime = 0f;
+        }
+    }
+
+    public void draw(SpriteBatch batch) {
+        TextureRegion[][] frames;
+        int frame;
+        if (activeActionFrames == jumpFrames) {
+            frames = jumpFrames;
+            frame = getFrameAtTime(actionTime, jumpFrameDurations);
+            // The jump frames already contain the rise and fall around the ground pivot.
+            float width = JUMP_SHADOW_WIDTHS[frame];
+            batch.draw(jumpShadow, position.x - width * 0.5f, position.y - 4f, width, 8f);
+        } else if (activeActionFrames != null) {
+            frames = activeActionFrames;
+            frame = Math.min((int) (actionTime / frameDuration()), frames[facing].length - 1);
+        } else if (moving) {
+            frames = runFrames;
+            frame = getFrameAtTime(locomotionTime, runFrameDurations);
+        } else {
+            frames = idleFrames;
+            frame = getFrameAtTime(locomotionTime, idleFrameDurations);
+        }
+        batch.draw(frames[facing][frame], position.x - FRAME_SIZE * 0.5f,
+                position.y - PLAYER_PIVOT_FROM_BOTTOM, FRAME_SIZE, FRAME_SIZE);
+    }
+
+    public float getX() {
+        return position.x;
+    }
+
+    public Vector2 getAim() {
+        return aim;
+    }
+
+    public boolean jumping() {
+        return activeActionFrames == jumpFrames;
+    }
+
+    public boolean evading() {
+        return activeActionFrames == dashFrames || (jumping() && actionTime >= 0.16f && actionTime < 0.52f);
+    }
+
+    public boolean casting() {
+        return activeActionFrames != null && !jumping() && activeActionFrames != strikeFrames;
+    }
+
+    public void jump() {
+        startAction(jumpFrames);
+    }
+
+    public void cast(Ability spell) {
+        setFacing(aim.x, aim.y);
+        switch (spell) {
+            case BOLT: startAction(strikeFrames); break;
+            case DASH: startAction(dashFrames); break;
+            case SLAM: startAction(slamFrames); break;
+            case BEAM: startAction(beamFrames); break;
+        }
+    }
+
+    private float frameDuration() {
+        return activeActionFrames == strikeFrames ? 0.03f : ACTION_FRAME_DURATION;
+    }
+
+    public float getY() {
+        return position.y;
+    }
+
+    public void updateCamera(OrthographicCamera camera) {
+        float halfWidth = camera.viewportWidth * 0.5f;
+        float halfHeight = camera.viewportHeight * 0.5f;
+        // Permit a little space beyond the boundary when the HUD would cover the wizard.
+        float x = mapWidth <= camera.viewportWidth ? mapWidth * 0.5f
+                : Math.max(halfWidth, Math.min(mapWidth - halfWidth, position.x));
+        float y = mapHeight <= camera.viewportHeight ? mapHeight * 0.5f
+                : Math.max(halfHeight, Math.min(mapHeight - halfHeight, position.y));
+        y = Math.max(position.y - halfHeight + 136, Math.min(position.y + halfHeight - 92, y));
+        camera.position.set(x, y, 0f);
+        camera.update();
+    }
+
+    public void dispose() {
+        for (Texture texture : textures) {
+            texture.dispose();
+        }
+    }
+
+    private Texture createJumpShadow() {
+        Pixmap shadow = new Pixmap(25, 25, Pixmap.Format.RGBA8888);
+        shadow.setColor(0.06f, 0.08f, 0.16f, 0.22f);
+        shadow.fillCircle(12, 12, 12);
+        shadow.fillCircle(12, 12, 9);
+        Texture texture = new Texture(shadow);
+        shadow.dispose();
+        textures.add(texture);
+        return texture;
+    }
+
+    private void loadFrames(String action, TextureRegion[][] frames) {
+        for (int direction = 0; direction < DIRECTIONS.length; direction++) {
+            Texture texture = new Texture(WIZARD_PATH + action + "/" + action + "_" + DIRECTIONS[direction] + ".png");
+            texture.setFilter(TextureFilter.Nearest, TextureFilter.Nearest);
+            textures.add(texture);
+            for (int frame = 0; frame < frames[direction].length; frame++) {
+                frames[direction][frame] = new TextureRegion(texture, frame * FRAME_SIZE, 0, FRAME_SIZE, FRAME_SIZE);
+            }
+        }
+    }
+
+    private void loadLocomotionFrameDurations() {
+        JsonValue frames = new JsonReader().parse(Gdx.files.internal("sprites/wizard/v2/wizard.json"))
+                .get("frames");
+        for (int frame = 0; frame < idleFrameDurations.length; frame++) {
+            String suffix = String.format("%02d.png", frame);
+            idleFrameDurations[frame] = frames.get("idle_S_" + suffix).getFloat("duration") / 1000f;
+            runFrameDurations[frame] = frames.get("run_S_" + suffix).getFloat("duration") / 1000f;
+            jumpFrameDurations[frame] = frames.get("jump_S_" + suffix).getFloat("duration") / 1000f;
+            jumpDuration += jumpFrameDurations[frame];
+        }
+    }
+
+    private void startAction(TextureRegion[][] frames) {
+        activeActionFrames = frames;
+        actionTime = 0f;
+        if (frames == dashFrames) {
+            dashDirection.set(moving ? movement : aim).nor();
+            setFacing(dashDirection.x, dashDirection.y);
+            actionTime = DASH_MOVE_START_FRAME * ACTION_FRAME_DURATION;
+        }
+        if (casting()) {
+            movingToTarget = false;
+            moving = false;
+        }
+    }
+
+    private void moveDuringDash(float previousActionTime, float currentActionTime) {
+        float moveStart = DASH_MOVE_START_FRAME * ACTION_FRAME_DURATION;
+        float moveEnd = DASH_MOVE_END_FRAME * ACTION_FRAME_DURATION;
+        float activeStart = Math.max(previousActionTime, moveStart);
+        float activeEnd = Math.min(currentActionTime, moveEnd);
+        if (activeEnd > activeStart) {
+            collisions.move(position, movement.set(dashDirection).scl(DASH_SPEED * (activeEnd - activeStart)));
+        }
+    }
+
+    private void setFacing(float x, float y) {
+        int index = Math.round((float) (Math.atan2(y, x) / (Math.PI / 4.0)));
+        facing = (index % DIRECTIONS.length + DIRECTIONS.length) % DIRECTIONS.length;
+    }
+
+    private int getFrameAtTime(float time, float[] durations) {
+        float cycleDuration = 0f;
+        for (float duration : durations) {
+            cycleDuration += duration;
+        }
+
+        float frameTime = time % cycleDuration;
+        for (int frame = 0; frame < durations.length; frame++) {
+            if (frameTime < durations[frame]) {
+                return frame;
+            }
+            frameTime -= durations[frame];
+        }
+        return durations.length - 1;
+    }
+}

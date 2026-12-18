@@ -1,0 +1,40 @@
+MIST  /  Wizard and Starlight Grove
+
+Open Mist-Crossing.gif for a short demonstration. It uses the two asset
+sets together. The key pickup and chest interaction are staged for the
+preview. Your game controls those interactions.
+
+QUICK START
+
+• Open wizard-pack/viewer.html to browse all 56 clips and their effects.
+• Open starlight-grove/map-maker.html to generate a village or a dungeon.
+  The two viewers run locally after extraction.
+• Each folder includes a README with import settings and frame coordinates.
+  Use nearest-neighbor sampling with zero margins and spacing.
+
+SWAPPING ART
+
+The PNG filenames inside the two folders match the original packs. You can
+swap just the PNGs you use. Keep the corresponding paths in your project.
+The frame rectangles, pivots, timing, tile IDs and collision data match the
+originals. The included HTML previews and Tiled swatches use the new colors.
+
+For a new project, use wizard-pack/wizard.png and wizard.json together.
+Use starlight-grove/terrain.png for the 32 px grid and landmarks.png for
+the 128 px grid. The stacked sheet contains both grids.
+
+PALETTE
+
+Mist-Core.gpl and Mist-Core.png in palette contain the same 96 swatches.
+Each row runs from shadow to highlight, with these groups from top to bottom.
+
+  1  Meadow             7  Slate
+  2  Fir                8  Embers
+  3  Blossom            9  Wizard
+  4  Sandstone         10  Scarf
+  5  Timber            11  Brass
+  6  River             12  Magic
+
+Mist.json lists the base ramps and additional accent colors in sRGB hex.
+The PNG is a grid of single pixels for sampling. Village-Study.png is the
+original color study for this edition.
