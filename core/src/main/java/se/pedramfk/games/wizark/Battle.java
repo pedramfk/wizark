@@ -49,9 +49,12 @@ final class Battle {
         final boolean boss;
         final Vector2 heading = new Vector2();
         float windup, charge;
+        float castTime;
+        Foe patient;
         int pattern;
         int health;
         float attack, stun, flash, summon = 0.75f;
+        float stunRecovery;
 
         Foe(Icon kind, Vector2 pos, int hp) {
             this(kind, pos, hp, false);
@@ -71,6 +74,10 @@ final class Battle {
 
         boolean enraged() {
             return boss && health <= maxHealth / 2;
+        }
+
+        boolean braced() {
+            return kind == RIMEHORN && castTime > 0 && stun <= 0;
         }
     }
 
@@ -128,6 +135,7 @@ final class Battle {
     final List<Wall> walls = new ArrayList<>();
     final List<Blast> blasts = new ArrayList<>();
     GroveTreasure treasure;
+    GroveTreasure.State otherLevelProps;
     final List<Foe> foes = new ArrayList<>();
     final List<Shot> shots = new ArrayList<>();
     final List<Drop> drops = new ArrayList<>();
@@ -141,7 +149,8 @@ final class Battle {
     int shopper;
     private final Vector2 step = new Vector2(), force = new Vector2();
     private int pending;
-    private float spawnTime, manaSpawn;
+    private float spawnTime, manaSpawn, eruptionTime;
+    private int eruptionTarget;
 
     Battle(CollisionMap collisions, GrovePaths paths, GroveSound sound, float x, float y) {
         this(collisions, paths, sound, x, y, new RunState(), null, false);
@@ -162,7 +171,7 @@ final class Battle {
             countdown = 2;
             for (Fighter f : fighters) f.run.health = f.run.maxHealth = 120;
         } else if (!run.intermission && !run.tutorial) {
-            run.remaining = run.stage().pack.length + 1;
+            run.remaining = run.pack().length + 1;
         }
     }
 
@@ -212,22 +221,27 @@ final class Battle {
         }
         run.bossHealth = run.bossMax = 0;
         run.mode = Mode.PLAYING;
-        pending = run.stage().pack.length;
+        pending = run.pack().length;
         run.remaining = pending + 1;
         spawnTime = 1.65f;
-        manaSpawn = 1;
+        manaSpawn = 5;
+        eruptionTime = 6;
+        eruptionTarget = 0;
         celebration = 0;
         popups.clear();
         if (treasure != null) treasure.stockBarrels(this);
         for (Fighter fighter : fighters) {
             drops.add(new Drop(MANA, findSpot(fighter, 110, 180)));
-            drops.add(new Drop(MANA, findSpot(fighter, 180, 240)));
+            if (run.wave <= 5) drops.add(new Drop(MANA, findSpot(fighter, 180, 240)));
             if (run.wave == 1) drops.add(new Drop(HEALTH, findSpot(fighter, 90, 185)));
         }
         if (run.wave == 1) {
             for (int i = 0; i < 4; i++) drops.add(new Drop(COIN, findSpot(fighters[0], 90, 185)));
         }
-        run.notice("Wave " + run.wave + "  /  " + run.stage().title);
+        String tip = run.stage().packHint();
+        if (run.level == 2) tip = "Ember Vault  /  Keep moving to dodge eruptions";
+        run.notice(tip != null ? tip : "Wave " + run.wave + "  /  " + run.stage().title);
+        if (tip != null) run.noticeTime = 3.5f;
         sound.play(Cue.WAVE);
         int pack = Math.min(2 + run.wave, 5);
         for (int i = 0; i < pack; i++) spawn();
@@ -252,10 +266,19 @@ final class Battle {
     }
 
     private void spawn() {
-        Stage stage = run.stage();
-        Icon kind = stage.pack[stage.pack.length - pending--];
-        int hp = (kind == RAM ? 38 : kind == BRIAR ? 23 : 18) + (kind == WISP ? 4 : 6) * Math.min(5, run.wave)
-                + Math.min(108, Math.max(0, run.wave - 5) * 3);
+        Icon[] pack = run.pack();
+        Icon kind = pack[pack.length - pending--];
+        int hp = 18 + 6 * Math.min(5, run.wave) + Math.min(108, Math.max(0, run.wave - 5) * 3);
+        switch (kind) {
+            case BRIAR: hp += 5; break;
+            case RAM: hp += 20; break;
+            case WISP: hp -= 2 * Math.min(5, run.wave); break;
+            case CINDERBUG: hp = Math.round(hp * 0.72f); break;
+            case HAWKEYE:
+            case MENDER: hp = Math.round(hp * 0.88f); break;
+            case RIMEHORN: hp = Math.round(hp * 1.3f); break;
+            default: break;
+        }
         Fighter target = fighters[pending % fighters.length];
         if (multiplayer() && !target.alive()) target = other(target);
         foes.add(new Foe(kind, findSpot(target, 170, 246), multiplayer() ? Math.round(hp * 1.45f) : hp));
@@ -263,7 +286,10 @@ final class Battle {
 
     private void summonBoss() {
         Stage stage = run.stage();
-        int hp = stage.bossHP + Math.max(0, run.wave - RunState.WAVES) * 155;
+        int hp = stage.bossHP;
+        if (run.wave > RunState.WAVES) {
+            hp = 3400 + (stage.bossHP - 2200) / 3 + (run.wave - RunState.WAVES) * 115;
+        }
         if (multiplayer()) hp = Math.round(hp * 1.65f);
         run.bossMax = run.bossHealth = hp;
         Foe boss = new Foe(stage.boss, findSpot(closest(fighters[0].pos), 172, 212), hp, true);
@@ -356,15 +382,8 @@ final class Battle {
             }
         }
         shake = Math.max(0, shake - dt * 23);
-        
         agePopups(dt);
-        for (Fighter fighter : fighters) {
-            fighter.advanceSpells(dt);
-
-
-
-
-        }
+        for (Fighter fighter : fighters) fighter.advanceSpells(dt);
 
         if (versus) {
             moveShots(dt);
@@ -379,9 +398,9 @@ final class Battle {
             spawnTime = Math.max(0.82f, 1.8f - run.wave * 0.14f);
         }
         if (!run.tutorial && (manaSpawn -= dt) <= 0) {
-            manaSpawn = 5;
+            manaSpawn = run.bossHealth > 0 ? 4.5f : 6;
             for (Fighter fighter : fighters) {
-                if (!fighter.alive() || (run.bossHealth <= 0 && fighter.run.manaPotions > 0)) continue;
+                if (!fighter.alive() || fighter.run.manaPotions > 0) continue;
                 if (drops.stream().noneMatch(drop -> drop.kind == MANA && drop.pos.dst2(fighter.pos) < 165 * 165)) {
                     drops.add(new Drop(MANA, findSpot(fighter, 105, 165)));
                 }
@@ -399,6 +418,12 @@ final class Battle {
             } else if (run.remaining > 0) {
                 updateFoe(foe, dt);
             }
+        }
+        if (run.remaining > 0 && run.level == 2 && (eruptionTime -= dt) <= 0) {
+            Fighter target = fighters[eruptionTarget++ % fighters.length];
+            if (!target.alive() && multiplayer()) target = other(target);
+            attacks.zone(target.pos, EnemyAttacks.Element.FIRE);
+            eruptionTime = 7;
         }
         if (run.remaining > 0) attacks.update(dt);
         if (!fighters[0].alive() && (!multiplayer() || !fighters[1].alive())) {
@@ -438,7 +463,7 @@ final class Battle {
     private void moveShots(float dt) {
         for (int i = shots.size() - 1; i >= 0; i--) {
             Shot shot = shots.get(i);
-            step.set(shot.pos).mulAdd(shot.velocity, dt);
+            step.set(shot.pos).mulAdd(shot.velocity, Math.min(dt, shot.life));
             if (impact(shot, step) || (shot.life -= dt) <= 0) shots.remove(i);
             else shot.pos.set(step);
         }
@@ -483,14 +508,24 @@ final class Battle {
                 return true;
             }
         }
-        if (victim != null) victim.hurt(shot.damage, shot.owner);
+        if (victim != null) {
+            if (shot.hostile && victim.dodging) victim.evadeProjectile();
+            else victim.hurt(shot.damage, shot.owner);
+        }
         else if (target != null) hit(shot.owner, target, shot.damage);
         return victim != null || target != null;
     }
 
     private void updateFoe(Foe foe, float dt) {
+        foe.stunRecovery = Math.max(0, foe.stunRecovery - dt);
         foe.flash = Math.max(0, foe.flash - dt);
-        if ((foe.summon -= dt) > 0 || (foe.stun -= dt) > 0) return;
+        if ((foe.summon -= dt) > 0) return;
+        if (foe.stun > 0) {
+            foe.castTime = 0;
+            foe.patient = null;
+            foe.stun -= dt;
+            if (foe.stun > 0) return;
+        }
         if (foe.kind != MORLO) {
             for (Fighter fighter : fighters) {
                 if (foe.pos.dst(fighter.pos) < foe.radius() + 5) fighter.hurt(foe.boss ? 18 : foe.charge > 0 ? 16 : 10);
@@ -502,8 +537,9 @@ final class Battle {
         }
         float distance = foe.pos.dst(target.pos);
         if (attacks.act(foe, dt, distance, target)) return;
-        boolean ranged = foe.kind == WISP || foe.kind == MOTH || foe.kind == STORM_OWL
-                || foe.kind == FROST_QUEEN || foe.kind == BLOOM || foe.kind == TORRO || foe.kind == HEXFOX;
+        boolean ranged = foe.kind == WISP || foe.kind == MOTH || foe.kind == HAWKEYE || foe.kind == MENDER
+                || foe.kind == STORM_OWL || foe.kind == FROST_QUEEN || foe.kind == BLOOM || foe.kind == TORRO
+                || foe.kind == HEXFOX;
         if (ranged && distance < 164) {
             step.set(foe.pos).sub(target.pos).nor().rotateDeg(distance < 100 ? 30 : 90);
         } else {
@@ -517,6 +553,8 @@ final class Battle {
             if (gap < spacing) step.mulAdd(force.set(foe.pos).sub(other.pos).nor(), 1.5f * (1 - gap / spacing));
         }
         float speed = foe.boss ? (foe.enraged() ? 77 : 54) : ranged ? 53 : 46 + 7 * Math.min(run.wave, 9);
+        if (foe.kind == CINDERBUG) speed = 136;
+        if (foe.kind == RIMEHORN) speed = 78;
         moveFoe(foe, step.limit(1), speed * dt);
     }
 
@@ -529,6 +567,7 @@ final class Battle {
         if (foe.health <= 0) return;
         boolean alreadyEnraged = foe.enraged();
         if (foe.health * 10 <= foe.maxHealth * 3) damage += Math.round(damage * owner.run.effect(Upgrade.EXECUTE) / 100f);
+        if (foe.braced()) damage = Math.max(1, Math.round(damage * 0.35f));
         owner.rumble.hitDealt(Math.min(foe.health, damage));
         foe.health = Math.max(0, foe.health - damage);
         foe.flash = 0.115f;
@@ -541,10 +580,12 @@ final class Battle {
                 run.notice(run.stage().bossName + " enraged!");
                 sound.play(Cue.BOSS);
             }
-        } else {
+        } else if (foe.castTime <= 0) {
+            // A locked attack line must stay where the warning was drawn.
             collisions.move(foe.pos, force.set(foe.pos).sub(owner.pos).nor().scl(4));
         }
         if (foe.health == 0) {
+            if (foe.kind == CINDERBUG) attacks.zone(foe.pos, EnemyAttacks.Element.FIRE);
             owner.run.kill();
             run.remaining--;
             if (foe.boss) {
@@ -597,7 +638,7 @@ final class Battle {
         blasts.clear();
         foes.clear();
         shake = 0;
-        run.clearGold = 10 + Math.min(run.wave, 10) * 3;
+        run.clearGold = 10 + Math.min(run.wave, 10) * 3 + (run.level == 2 ? 25 : 0);
         awardGold(run.clearGold);
         for (Fighter fighter : fighters) {
             fighter.resetSpells();

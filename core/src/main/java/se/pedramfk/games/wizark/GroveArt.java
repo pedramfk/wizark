@@ -14,7 +14,8 @@ final class GroveArt implements Disposable {
         RAM(32, 28), MOTH(30, 30), BLOOM(30, 32), FEATHER(20, 14), SHARD(18, 14),
         WALLCHY(50, 44), SWAMPY(48, 40), MORLO(50, 44), TORRO(52, 48),
         BELLMAW(50, 46), HEXFOX(50, 44), ASTRALIS(50, 52), ECLIPSE(60, 60),
-        TURRET(28, 32), ARROW(20, 10);
+        TURRET(28, 32), ARROW(20, 10),
+        CINDERBUG(28, 28), HAWKEYE(34, 32), MENDER(28, 34), RIMEHORN(36, 34);
 
         final int width, height;
 
@@ -228,6 +229,18 @@ final class GroveArt implements Disposable {
             case BLOOM:
                 bloom(p, stride);
                 break;
+            case CINDERBUG:
+                cinderbug(p, stride, bob);
+                break;
+            case HAWKEYE:
+                hawkeye(p, stride, bob);
+                break;
+            case MENDER:
+                mender(p, stride, bob);
+                break;
+            case RIMEHORN:
+                rimehorn(p, stride, bob);
+                break;
             case COIN:
                 coin(p, frame);
                 break;
@@ -281,6 +294,205 @@ final class GroveArt implements Disposable {
                 p.drawLine(1 - bob, 4, 7 + bob, 4);
                 break;
         }
+    }
+
+    private static void cinderbug(Pixmap p, int stride, int bob) {
+        layer(p, 0, 15, 2 * stride,
+                "   ##  #bb#",
+                "  #tT##tb#",
+                " #tb#tbb#",
+                " #b# #tTb#",
+                " ## #Ttbb#",
+                "   #tb##tb#",
+                "  #tb##Ttb#",
+                "  #b# #tb#",
+                "  ## #tb#",
+                "     #b#",
+                "     ##");
+        layer(p, 3, 2 - 2 * bob, 0,
+                "         #",
+                "         ##",
+                "    #   #o#",
+                "    ##  #yo",
+                "    #o##oyy",
+                "   #oyooywy",
+                "   #oyyywww",
+                "  #oywwwyyw");
+        layer(p, 1, 7 + bob, 0,
+                "      #######",
+                "    ##rrrooyy",
+                "   #royywwyoo",
+                "  #roywyoyyyr",
+                "  #oyyyyrooor",
+                " #royyyorbrrb",
+                " #rooorb#####",
+                " #rrrb##uu:::",
+                "  #bb#ufu::::",
+                "  #bb#:####::",
+                "   ##:#owwy##",
+                " # #::#oyyyro",
+                " ## #::#orr##",
+                " #N####:####b",
+                " #nyN##b#y#::",
+                "  #nNyn##N###",
+                "   #nnNNy#",
+                "    #####");
+    }
+
+    private static void hawkeye(Pixmap p, int stride, int bob) {
+        layer(p, 0, 4 + 3 * stride, 0,
+                "##",
+                "#F##",
+                "#FFF##",
+                "#fFffF##",
+                " #fuuffF##",
+                " #FFfuuffF##",
+                "  #FFf:uufF##",
+                "   #fFFf:uff#",
+                "  #FFfuu:uff#",
+                "   #FFf::uff#",
+                "    #fu:uf##",
+                "   #Ff:u##",
+                "    #####");
+        layer(p, 3, 1 + bob, 0,
+                "    ##",
+                "    #y##   ###",
+                "    #yNy###oyN",
+                "     #NNyyoonn",
+                "    ##nNNnn##r",
+                "   #yynnnn#co#",
+                "    #NnNn#swwc",
+                "     #nNNn#cc#",
+                "    #u#nnyn##N",
+                "    #u##nNNyyn",
+                "    #u#cc##Nnn",
+                "    #f#iwwc###",
+                "    #fu#aaac#y",
+                "     #fu###:Ny",
+                "     #Ffuu:#nN",
+                "      #Ffuu#bn",
+                "      #fFfu:#b",
+                "       #ufFu::",
+                "        #:ffu:",
+                "        #::ffu",
+                "        #nN#::",
+                "       #yN#N##",
+                "       ## ##");
+        layer(p, 2, 15 + bob, 0,
+                "##",
+                "#N#",
+                "#yN#         ##",
+                " #yN##      #Ff",
+                "  #yNN######ffu",
+                "   #nyyNNnnN#fF",
+                "    ##nnyyyN##n",
+                "      #######Ny",
+                "            #Ny",
+                "           ##Ny",
+                "          #uFff",
+                "          #uFff",
+                "           #ufF",
+                "            #uf",
+                "             ##");
+    }
+
+    private static void mender(Pixmap p, int stride, int bob) {
+        layer(p, 5, 19 + stride, 0,
+                "  #dglLLl",
+                "  #dglLlg",
+                " #dGlLGdg",
+                " #gLGgddG",
+                " #gGgdggG",
+                " #gd##dgl",
+                " ##  #glL",
+                "    #glLg",
+                "    #gGg#",
+                "     #g#",
+                "     ##");
+        layer(p, 2, 1 + stride, 0,
+                "         #",
+                "        #l##",
+                "        #lLl",
+                "    ## #gLLl",
+                "    #l##glGg",
+                "    #lLGGggg",
+                "     #lgddww",
+                "    #lGgdgww",
+                "   #lGgdwwww",
+                "   #lGgdwwww",
+                "  #LGggddgww",
+                "  #lgd###dww",
+                " #lgd#:::###",
+                " #Ggd#::::::",
+                "#lgG#::#iw#:",
+                "#Gdg#::#LL#:",
+                " ##gg#:####:",
+                "  #gdg#:::::",
+                " #wLLg######",
+                " #LllLgGGg#N",
+                "  #lGglll#yw",
+                "   #gdgGGg#N",
+                "    ##dggGg#",
+                "      ##ddgg",
+                "        ####");
+        layer(p, 0, 18 + 2 * bob, 0,
+                "   #",
+                "  #L#",
+                " #lwl#",
+                "#LwwwL#",
+                " #lwl#",
+                "#n#L#n#",
+                "#yN#ny#",
+                " #yyy##",
+                "  #nb#",
+                "  #nb#",
+                "  #nb#",
+                "   ##");
+    }
+
+    private static void rimehorn(Pixmap p, int stride, int bob) {
+        layer(p, 4, 22, 2 * stride,
+                "     #Aaacaa#",
+                "    #Aciaaa#",
+                "   #acaaaA#",
+                "   #aaaAA#",
+                "   #aAA###",
+                "  #caaA#",
+                " #iciA#",
+                " #icaA#",
+                "#FF#FF#",
+                "## ##");
+        layer(p, 0, bob, 0,
+                "                ##",
+                "               #iw",
+                "              #iwi",
+                "              #icc",
+                "       ##    #iicc",
+                "       #w##  #icaa",
+                "       #iii##iccAA",
+                "        #iciicaAac",
+                "        #icaaAacii",
+                "       ##aaAaciicc",
+                "      #ii##aaccaaA",
+                " ##   #ciiaaaAAAff",
+                "#i#  #aciiccAAffFF",
+                "#w#  #acaaaAafFffu",
+                "#i# #aaAAfuFFfu::u",
+                "#ic###AafFffu::uFf",
+                "#iwa##aafu:::uFfu:",
+                "#iic##afu::ufFu::#",
+                "#icca#au:###u::##w",
+                " #icc##::#ror###wi",
+                " #ciaa##:#ywyro#ic",
+                "  #icaaa##oyyro#ca",
+                "  #ciaaAA#######aA",
+                "   #ccaaAAfFfu#A#:",
+                "    ##aaAfuFu::#:u",
+                "      ###:uf##::u:",
+                "        #::#iw####",
+                "         ###ci#",
+                "           #a#",
+                "            #");
     }
 
     private static void ram(Pixmap p, int stride, int bob) {

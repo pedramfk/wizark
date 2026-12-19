@@ -54,7 +54,9 @@ final class Fighter {
     private boolean dashing, beamHeld;
     boolean dodging, sunrayBeam;
     float beamTime, slamTime, rescue;
-    //boolean hurt;
+    private boolean dashRewarded;
+    private Ability bufferedSpell;
+    private float bufferTime;
 
     Fighter(Battle battle, int index, RunState run, GrovePaths paths, float x, float y) {
         this.battle = battle;
@@ -82,6 +84,32 @@ final class Fighter {
         return cast(spell, aim, false);
     }
 
+    // Let a tap in the final frames of a jump, cast or cooldown carry into the next action.
+    // Held Strike is continuous and must never displace a deliberate tap.
+    Ability nextSpell(Ability input, boolean locked, float dt) {
+        if ((bufferTime -= dt) <= 0) bufferedSpell = null;
+        if (input != null && input != Ability.BOLT) {
+            bufferedSpell = input;
+            bufferTime = 0.13f;
+        }
+        if (locked) return null;
+        if (bufferedSpell == null) return input;
+        float remaining = run.cooldown(bufferedSpell);
+        if (remaining > 0 && remaining <= bufferTime) return null;
+        Ability next = bufferedSpell;
+        bufferedSpell = null;
+        return next;
+    }
+
+    void evadeProjectile() {
+        if (!dashing || dashRewarded || !alive()) return;
+        dashRewarded = true;
+        run.mana = Math.min(run.maxMana, run.mana + 6);
+        battle.popups.add(new Popup(pos, "EVADE +6 MP", MANA));
+        battle.sound.play(Cue.SHIELD);
+        rumble.pulse(0.27f, 0.1f);
+    }
+
     boolean cast(Ability spell, Vector2 aim, boolean continuingStrike) {
         if (!alive() || battle.countdown > 0 || charging != null || !run.cast(spell)) return false;
         if (run.tutorial && run.lesson == 1 + spell.ordinal()) run.lesson++;
@@ -96,15 +124,16 @@ final class Fighter {
                     fire(aim, -13, damage / 2);
                     fire(aim, 13, damage / 2);
                 }
-                if (run.has(Upgrade.FORK)) {
-                    float spread = run.frenzy > 0 ? 24 : 10;
+                else if (run.has(Upgrade.FORK)) {
                     int sideDamage = Math.round(damage * run.effect(Upgrade.FORK) / 100f);
-                    fire(aim, -spread, sideDamage);
-                    fire(aim, spread, sideDamage);
+                    fire(aim, -10, sideDamage);
+                    fire(aim, 10, sideDamage);
                 }
                 battle.sound.play(Cue.BOLT);
                 break;
             case DASH:
+                dashRewarded = false;
+                rumble.pulse(0.15f, 0.07f);
                 battle.sound.play(Cue.DASH);
                 break;
             case SLAM:
@@ -135,7 +164,7 @@ final class Fighter {
     }
 
     float slamRadius() {
-        return SLAM_RADIUS + 35 * run.level(Upgrade.QUAKE);
+        return SLAM_RADIUS + 22 * run.level(Upgrade.QUAKE);
     }
 
     float strikeRadius() {
@@ -174,6 +203,8 @@ final class Fighter {
             beamTime = BEAM_FADE;
             return;
         }
+        // A low sustained vibration and a stronger beat on each damage tick, even on a miss.
+        battle.shake = Math.max(battle.shake, 1.15f + 0.15f * run.level(Upgrade.CHANNEL));
         if (!aimTarget.isZero()) {
             float angle = MathUtils.atan2(rayDirection.crs(aimTarget), rayDirection.dot(aimTarget)) * MathUtils.radiansToDegrees;
             float limit = CHANNEL_TURN_SPEED * dt;
@@ -188,6 +219,7 @@ final class Fighter {
             return;
         }
         rayTick += 0.2f;
+        battle.shake = Math.max(battle.shake, 2.15f);
         run.mana -= RunState.CHANNEL_DRAIN;
         float multiplier = (1 + 0.25f * run.level(Upgrade.CHANNEL)) * (1 + run.effect(Upgrade.PRISM) / 100f);
         fireBeam(Math.round(run.damage * multiplier));
@@ -222,6 +254,7 @@ final class Fighter {
 
     private void shockwave(float power) {
         slamTime = 0.34f;
+        battle.shake = Math.max(battle.shake, power * 3);
         rumble.pulse(0.26f + 0.24f * power, 0.21f);
         battle.sound.play(Cue.SLAM);
         float radius = slamRadius();
@@ -234,9 +267,8 @@ final class Fighter {
         }
         for (Foe foe : battle.foes) {
             if (foe.summon > 0 || foe.health <= 0 || foe.pos.dst(slamOrigin) >= radius + foe.radius()) continue;
-            foe.stun = (foe.boss ? 0.35f : 1.75f) + level * 0.24f;
-            foe.charge = foe.windup = 0;
-            battle.hit(this, foe, Math.round(run.damage * (2 + 2 * level) * power));
+            stun(foe, (foe.boss ? 0.3f + level * 0.08f : 1.5f + level * 0.2f) * power);
+            battle.hit(this, foe, Math.round(run.damage * (2 + 1.2f * level) * power));
         }
         if (battle.treasure != null) {
             for (Vector2 barrel : new ArrayList<>(battle.treasure.state.barrels)) {
@@ -245,15 +277,21 @@ final class Fighter {
         }
     }
 
+    private void stun(Foe foe, float duration) {
+        if (foe.stunRecovery > 0) return;
+        if (foe.boss) foe.stunRecovery = 2.5f;
+        foe.stun = Math.max(foe.stun, duration);
+        foe.charge = foe.windup = 0;
+    }
+
     void advanceSpells(float dt) {
         beamTime = Math.max(0, beamTime - dt);
         slamTime = Math.max(0, slamTime - dt);
         if (dashing && run.has(Upgrade.RAMMING)) {
             for (Foe foe : battle.foes) {
                 if (foe.summon > 0 || Intersector.distanceSegmentPoint(dashStart, pos, foe.pos) > foe.radius() + 11) continue;
-                float duration = (foe.boss ? 0.4f : 1.2f) + 0.25f * run.level(Upgrade.RAMMING);
-                foe.stun = Math.max(foe.stun, duration);
-                foe.charge = foe.windup = 0;
+                int rank = run.level(Upgrade.RAMMING);
+                stun(foe, foe.boss ? 0.2f + 0.1f * rank : 1.2f + 0.25f * rank);
             }
         }
         if (run.channelTime > 0) channel(dt);
@@ -262,6 +300,7 @@ final class Fighter {
     }
 
     void resetSpells() {
+        bufferedSpell = null;
         charging = null;
         sunrayBeam = false;
         strikeDirection.setZero();
@@ -284,14 +323,14 @@ final class Fighter {
             return false;
         }
 
-        amount = Math.round(amount * (1 + Math.max(0, battle.run.wave - 5) * 0.026f));
+        amount = Math.round(amount * (1 + Math.min(1.8f, Math.max(0, battle.run.wave - 5) * 0.03f)));
         amount = Math.max(1, amount - run.effect(Upgrade.ARMOR));
         int damage = Math.min(run.health, amount);
         run.health -= damage;
         rumble.hitTaken(damage, run.maxHealth);
         if (attacker != null && attacker != this) attacker.rumble.hitDealt(damage);
         run.invulnerable = battle.versus ? 0.30f : 0.82f;
-        battle.shake = 3.2f;
+        battle.shake = Math.max(battle.shake, Math.min(4.5f, 2.3f + damage * 0.065f));
         battle.popups.add(new Popup(pos, "-" + amount, EMBER));
 
         if (run.health == 0 && run.has(Upgrade.PHOENIX) && !run.revived) {

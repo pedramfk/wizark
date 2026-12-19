@@ -43,6 +43,7 @@ final class GroveRenderer implements Disposable {
     private static final Color ICE = Color.valueOf("a5d9ff");
     private static final Color THORNS = Color.valueOf("ff974a");
     private static final Color VIOLET = Color.valueOf("e4b4ff");
+    private static final float MUZZLE = 34, RAY_SPAN = Battle.BEAM_LENGTH - MUZZLE;
     private static final Comparator<Foe> BY_DEPTH = Comparator.comparingDouble(f -> -f.pos.y);
     private final List<Foe> sorted = new ArrayList<>();
     private final List<Fighter> wizards = new ArrayList<>(2);
@@ -110,6 +111,12 @@ final class GroveRenderer implements Disposable {
         wizards.clear();
         for (Fighter fighter : battle.fighters) {
             sunrayCircle(fighter);
+            // Cast beneath the actors so even the widest beam keeps both silhouettes readable.
+            if (fighter.beamTime > 0) {
+                if (fighter.sunrayBeam) sunray(fighter, players[fighter.index]);
+                else beam(fighter, players[fighter.index]);
+            }
+            for (SunrayImpact impact : fighter.sunrayImpacts) sunraySparks(impact, spellColor(fighter));
             if (fighter.slamTime > 0) {
                 float t = fighter.slamTime / 0.34f;
                 float radius = fighter.slamRadius();
@@ -155,13 +162,6 @@ final class GroveRenderer implements Disposable {
             for (Fighter fighter : wizards) celebrate(fighter.pos, battle.celebration);
         }
         for (Foe foe : sorted) markers(foe, camera);
-        for (Fighter fighter : wizards) {
-            if (fighter.beamTime > 0) {
-                if (fighter.sunrayBeam) sunray(fighter);
-                else beam(fighter);
-            }
-            for (SunrayImpact impact : fighter.sunrayImpacts) sunraySparks(impact, spellColor(fighter));
-        }
         for (Shot shot : battle.shots) {
             Icon icon = shot.icon;
             if (icon == FEATHER || icon == SHARD || icon == ARROW) {
@@ -190,7 +190,8 @@ final class GroveRenderer implements Disposable {
             if (!controls.pad(fighter.index).active && fighter.index == 0) continue;
             // The stick has no mouse pointer. Mark the bolt path just beyond the wand.
             Player player = players[fighter.index];
-            Vector2 direction = fighter.run.channelTime > 0 ? fighter.rayDirection : player.getAim();
+            if (fighter.run.channelTime > 0) continue;
+            Vector2 direction = player.getAim();
             float x = player.getX() + direction.x * 53;
             float y = player.getY() + 16 + direction.y * 53;
             batch.setColor(INK);
@@ -215,6 +216,7 @@ final class GroveRenderer implements Disposable {
             numbers.draw(batch, pop.text, x, y, 0, Align.center, false);
         }
         if (!battle.versus && (battle.run.mode == Mode.REST || battle.run.mode == Mode.PLAYING)) {
+            if (!battle.run.tutorial && shops.gate != null) waygate(battle, shops, controls, camera);
             for (Site site : shops.sites) {
                 Fighter visitor = battle.closest(site.position);
                 if (shops.nearest(visitor.pos) == site) {
@@ -228,19 +230,62 @@ final class GroveRenderer implements Disposable {
         batch.end();
     }
 
-    private Color spellColor(Fighter fighter) {
-        if (fighter.run.staff == Upgrade.VOID) return VIOLET;
-        return fighter.run.staff == Upgrade.SOLAR ? GOLD : CYAN;
+    private void waygate(Battle battle, LandmarkShops shops, LocalControls controls, OrthographicCamera camera) {
+        RunState run = battle.run;
+        Vector2 gate = shops.gate;
+        Fighter visitor = battle.closest(gate);
+        boolean near = shops.atGate(visitor.pos);
+        if (!near && !run.waygateOpen()) return;
+        if (run.waygateOpen()) {
+            for (int i = 0; i < 10; i++) {
+                float phase = (time * 0.6f + i * 0.1f) % 1;
+                float offset = MathUtils.sin(time * 2 + i * 2.4f) * (18 + 12 * phase);
+                tint(i % 2 == 0 ? GOLD : VIOLET, MathUtils.sin(phase * MathUtils.PI));
+                batch.draw(art.get(SPARK, time), gate.x + offset - 5, gate.y + 10 + phase * 90, 10, 10);
+            }
+        }
+        float top = camera.position.y + camera.viewportHeight * camera.zoom / 2;
+        float y = gate.y + 119;
+        if (y > top - 102 * camera.zoom) y = gate.y - 115;
+        String label = run.waygateOpen() ? (near ? controls.label(visitor.index, Gamepad.Action.TRADE)
+                + "   Travel to " : "Waygate to ") + run.destination()
+                : run.wave <= RunState.WAVES ? "Gate opens after wave 30" : "Gate closed in combat";
+        float width = Math.max(168, label.length() * 8 + 14);
+        tint(run.waygateOpen() ? VIOLET : GOLD, 1);
+        batch.draw(pixel, gate.x - width / 2, y - 13, width, 26);
+        batch.setColor(INK);
+        batch.draw(pixel, gate.x - width / 2 + 2, y - 11, width - 4, 22);
+        numbers.setColor(near && run.waygateOpen() ? MINT : Color.WHITE);
+        numbers.draw(batch, label, gate.x, y + 6, 0, Align.center, false);
+        batch.setColor(Color.WHITE);
     }
 
-    private void beam(Fighter fighter) {
+    private Color spellColor(Fighter fighter) {
+        return fighter.run.staff == Upgrade.STAFF ? CYAN : fighter.run.staff.skinColor();
+    }
+
+    private void beam(Fighter fighter, Player player) {
         float power = fighter.beamTime / Fighter.BEAM_FADE;
         float angle = fighter.rayDirection.angleDeg();
         float radius = fighter.beamRadius();
         Color hue = spellColor(fighter);
-        ray(fighter.spellOrigin, angle, radius * 2, hue, power * 0.4f);
-        ray(fighter.spellOrigin, angle, radius * 1.3f * power, hue, power);
-        ray(fighter.spellOrigin, angle, radius * 0.6f * power, Color.WHITE, power);
+        float x = fighter.spellOrigin.x + fighter.rayDirection.x * MUZZLE;
+        float y = fighter.spellOrigin.y + 16 + fighter.rayDirection.y * MUZZLE;
+        conduit(fighter, player, x, y, hue, power);
+        sunrayLayer(beamGlow, x, y, angle, radius * 3, hue, power);
+        sunrayLayer(beamCore, x, y, angle, radius * 1.3f * power, hue, power);
+        sunrayLayer(beamCore, x, y, angle, radius * 0.6f * power, Color.WHITE, power);
+        batch.setColor(Color.WHITE);
+    }
+
+    private void conduit(Fighter fighter, Player player, float x, float y, Color hue, float power) {
+        Vector2 tip = player.beamTip();
+        float ax = fighter.spellOrigin.x + tip.x, ay = fighter.spellOrigin.y + tip.y;
+        float angle = MathUtils.atan2Deg360(y - ay, x - ax);
+        float length = Vector2.dst(ax, ay, x, y);
+        stroke(ax, ay, angle, length, 5 * power, hue, 0.85f * power);
+        stroke(ax, ay, angle, length, 2 * power, Color.WHITE, power);
+        circle(disc, x, y, 6 * power, hue, power);
     }
 
     private void sunrayCircle(Fighter fighter) {
@@ -269,56 +314,58 @@ final class GroveRenderer implements Disposable {
         batch.setColor(Color.WHITE);
     }
 
-    private void sunray(Fighter fighter) {
-        boolean active = fighter.run.channelTime > 0;
-        float fade = active ? 1 : fighter.beamTime / Fighter.BEAM_FADE;
-        float launch = active ? Math.max(0, 1 - (RunState.CHANNEL_SECONDS - fighter.run.channelTime) / 0.22f) : 0;
-        float radius = fighter.beamRadius();
-        float angle = fighter.rayDirection.angleDeg();
+    private void sunray(Fighter fighter, Player player) {
+        float remaining = fighter.run.channelTime;
+        float fade = remaining > 0 ? 1 : fighter.beamTime / Fighter.BEAM_FADE;
+        float launch = Math.max(0, 1 - (RunState.CHANNEL_SECONDS - remaining) / 0.22f);
         Vector2 axis = fighter.rayDirection;
+        float angle = axis.angleDeg();
+        float x = fighter.spellOrigin.x + axis.x * MUZZLE;
+        float y = fighter.spellOrigin.y + 16 + axis.y * MUZZLE;
+        float radius = fighter.beamRadius();
         Color hue = spellColor(fighter);
-        float x = fighter.spellOrigin.x, y = fighter.spellOrigin.y + 16;
-        float glow = (radius * 5 + 18 * launch) * (0.65f + 0.35f * fade);
-        sunrayLayer(beamGlow, x, y, angle, glow, hue, fade * 0.85f);
-        float width = radius * (1 + 0.10f * MathUtils.sin(time * 27) + 0.4f * launch) * fade;
-        sunrayLayer(beamCore, x, y, angle, width * 1.7f, GOLD, 0.73f * fade);
-        sunrayLayer(beamCore, x, y, angle, width, Color.WHITE, 0.96f * fade);
-        for (int side = -1; side <= 1; side += 2) {
-            float lastX = x, lastY = y;
-            for (int i = 1; i <= 30; i++) {
-                float along = Battle.BEAM_LENGTH * i / 30;
-                float tip = Math.min(1, (Battle.BEAM_LENGTH - along) / 50 + 0.2f);
-                float offset = (1.1f + 0.55f * MathUtils.sin(along * 0.085f - time * 28))
-                        * radius * side * fade * tip * Math.min(1, along / 34);
-                float px = x + axis.x * along - axis.y * offset;
-                float py = y + axis.y * along + axis.x * offset;
-                float direction = MathUtils.atan2Deg360(py - lastY, px - lastX);
-                stroke(lastX, lastY, direction, Vector2.dst(lastX, lastY, px, py) + 1, 2, hue, 0.9f * fade * tip);
-                lastX = px;
-                lastY = py;
-            }
-        }
-        for (int i = 0; i < 24; i++) {
-            float phase = time * (0.8f + 0.07f * (i % 5)) + i * 0.618f;
-            float along = (phase - MathUtils.floor(phase)) * Battle.BEAM_LENGTH;
-            float offset = MathUtils.sin(time * 9 + i * 2.4f) * radius * 2;
+        if (remaining > 0) conduit(fighter, player, x, y, hue, 1);
+
+        // A narrow white filament leaves the colored rim free to show the damage width.
+        float width = radius * (1 + 0.06f * MathUtils.sin(time * 31) + launch * 0.24f) * fade;
+        sunrayLayer(beamGlow, x, y, angle, radius * 4.8f, hue, 0.90f * fade);
+        sunrayLayer(beamCore, x, y, angle, width * 1.8f, hue, 0.5f * fade);
+        sunrayLayer(beamCore, x, y, angle, width * 1.22f, GOLD, 0.95f * fade);
+        sunrayLayer(beamCore, x, y, angle, width * 0.65f, Color.WHITE, fade);
+
+        // Streaks move away from the caster. Every fifth streak grows into a traveling spark.
+        for (int i = 0; i < 32; i++) {
+            float phase = time * (0.86f + 0.08f * (i % 5)) + i * 0.618f;
+            float along = (phase - MathUtils.floor(phase)) * RAY_SPAN;
+            float offset = (i % 2 == 0 ? -1 : 1) * width * (0.6f + (i % 7) * 0.12f);
             float px = x + axis.x * along - axis.y * offset;
             float py = y + axis.y * along + axis.x * offset;
-            stroke(px, py, angle, Math.min(8 + i % 4 * 3, Battle.BEAM_LENGTH - along), 2,
-                    i % 3 == 0 ? Color.WHITE : GOLD, fade * 0.8f);
+            float alpha = fade * Math.min(1, (RAY_SPAN - along) / 70);
+            stroke(px, py, angle, Math.min(8 + i % 4 * 5, RAY_SPAN - along), 2,
+                    i % 3 == 0 ? Color.WHITE : hue, alpha);
+            if (i % 5 == 0) {
+                tint(GOLD, alpha);
+                batch.draw(art.get(SPARK, time), px - 4, py - 4, 8, 8);
+            }
         }
-        float flareX = x + axis.x * 23, flareY = y + axis.y * 23;
-        circle(disc, flareX, flareY, (18 + 10 * launch) * fade, GOLD, fade * 0.53f);
+        // A foreshortened lens at the wand and expanding wavefronts down the ray.
         for (int i = 0; i < 4; i++) {
-            stroke(flareX, flareY, angle + i * 90, (14 + 19 * launch) * fade, 2 + 3 * launch,
-                    Color.WHITE, fade);
+            float phase = i == 0 ? 0 : (time * 1.3f + i / 3f) % 1;
+            float cx = x + axis.x * phase * RAY_SPAN, cy = y + axis.y * phase * RAY_SPAN;
+            float r = width * (1.3f + phase * 0.55f);
+            tint(i == 0 ? GOLD : Color.WHITE, (1 - phase) * fade);
+            batch.draw(ring, cx - r, cy - r, r, r, 2 * r, 2 * r, 0.38f, 1, angle);
+        }
+        circle(disc, x, y, (8 + 4 * launch) * fade, Color.WHITE, fade);
+        for (int side = -1; side <= 1; side += 2) {
+            stroke(x, y, angle + 90 * side, (width + 9 + 12 * launch) * fade, 2, GOLD, fade);
         }
         batch.setColor(Color.WHITE);
     }
 
     private void sunrayLayer(TextureRegion texture, float x, float y, float angle, float width, Color hue, float alpha) {
         tint(hue, alpha);
-        batch.draw(texture, x, y - width / 2, 0, width / 2, Battle.BEAM_LENGTH, width, 1, 1, angle);
+        batch.draw(texture, x, y - width / 2, 0, width / 2, RAY_SPAN, width, 1, 1, angle);
     }
 
     private void sunraySparks(SunrayImpact impact, Color hue) {
@@ -519,7 +566,7 @@ final class GroveRenderer implements Disposable {
         if (foe.summon <= 0) {
             batch.setColor(INK);
             batch.draw(pixel, x - 13, y, 26, 5);
-            batch.setColor(foe.windup > 0 || (foe.attack < 0.55f && foe.kind != BRIAR) ? GOLD : RED);
+            batch.setColor(foe.castTime > 0 || foe.windup > 0 || (foe.attack < 0.55f && foe.kind != BRIAR) ? GOLD : RED);
             batch.draw(pixel, x - 12, y + 1, 24f * foe.health / foe.maxHealth, 3);
         }
         batch.setColor(Color.WHITE);
@@ -603,11 +650,6 @@ final class GroveRenderer implements Disposable {
     private void centered(Icon icon, float x, float y) {
         batch.setColor(Color.WHITE);
         batch.draw(art.get(icon, time), x - icon.width / 2f, y - icon.height / 2f);
-    }
-
-    private void ray(Vector2 pos, float angle, float width, Color color, float alpha) {
-        stroke(pos.x, pos.y + 16, angle, Battle.BEAM_LENGTH, width, color, alpha);
-        batch.setColor(Color.WHITE);
     }
 
     private void stroke(float x, float y, float angle, float length, float width, Color color, float alpha) {

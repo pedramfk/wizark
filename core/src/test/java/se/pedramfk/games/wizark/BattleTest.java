@@ -225,7 +225,7 @@ public class BattleTest {
         assertEquals(32, run.coins);
         assertFalse(run.buy(Upgrade.HASTE));
         assertEquals(run.duration(Ability.BEAM), run.cooldown(Ability.BEAM), 0.001f);
-        run.advance(4);
+        run.advance(4.2f);
         assertTrue(run.cast(Ability.BEAM));
     }
 
@@ -256,7 +256,7 @@ public class BattleTest {
         run.advance(1);
         assertTrue(player.hurt(100));
         assertTrue(run.revived);
-        assertEquals(45, run.health);
+        assertEquals(35, run.health);
         assertFalse(run.lowHealth());
         run.advance(2);
         player.hurt(100);
@@ -264,15 +264,17 @@ public class BattleTest {
         assertFalse(run.lowHealth());
     }
 
-    @Test public void killsHealHastenAndRefreshTheDiscountedDash() {
+    @Test public void killsHealAndShortenDashWithoutResettingIt() {
         run.health = 29;
         run.cast(Ability.DASH);
         buy(Upgrade.WIND, Upgrade.FLOW, Upgrade.LIFE, Upgrade.RUSH);
-        assertEquals(0.9f, run.cooldown(Ability.DASH), 0.001f);
+        assertEquals(1.368f, run.cooldown(Ability.DASH), 0.001f);
         run.mana = 0;
         run.kill();
         assertFalse(run.cast(Ability.DASH));
-        run.mana = 8;
+        assertEquals(0.868f, run.cooldown(Ability.DASH), 0.001f);
+        run.advance(0.9f);
+        run.mana = 9;
         assertTrue(run.cast(Ability.DASH));
         assertEquals(0, run.mana, 0.001f);
         assertEquals(33, run.health);
@@ -317,7 +319,7 @@ public class BattleTest {
         ticks(11);
         assertEquals(64, foe.health);
         ticks(2);
-        assertEquals(28, foe.health);
+        assertEquals(39, foe.health);
     }
 
     @Test public void owlStaggersTwoFansOfFeathers() {

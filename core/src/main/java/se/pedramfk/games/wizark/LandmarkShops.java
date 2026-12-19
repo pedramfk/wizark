@@ -11,6 +11,7 @@ import java.util.List;
 final class LandmarkShops {
     private static final float REACH = 80;
     final List<Site> sites = new ArrayList<>();
+    Vector2 gate;
 
     static final class Site {
         final Shop shop;
@@ -28,12 +29,20 @@ final class LandmarkShops {
     LandmarkShops(List<TiledMapTileMapObject> landmarks) {
         for (TiledMapTileMapObject object : landmarks) {
             String name = object.getName();
+            if ("waygate".equals(name)) {
+                float width = object.getTextureRegion().getRegionWidth() * object.getScaleX();
+                gate = new Vector2(object.getX() + width / 2, object.getY());
+            }
             if ("well".equals(name)) sites.add(new Site(Shop.WELL, object));
             if ("cottage".equals(name)) sites.add(new Site(Shop.COTTAGE, object));
             if ("bazaar".equals(name)) sites.add(new Site(Shop.BAZAAR, object));
             if ("camp_tent".equals(name)) sites.add(new Site(Shop.CAMP, object));
             if ("sentinel".equals(name)) sites.add(new Site(Shop.SENTINEL, object));
         }
+    }
+
+    boolean atGate(Vector2 hero) {
+        return gate != null && gate.dst2(hero) <= REACH * REACH;
     }
 
     Site nearest(Vector2 hero) {

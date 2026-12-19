@@ -1,0 +1,38 @@
+package se.pedramfk.games.wizark.sprites;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.utils.Disposable;
+import se.pedramfk.games.wizark.RunState.Upgrade;
+
+import static se.pedramfk.games.wizark.sprites.Player.FRAME_SIZE;
+
+/** A single idle strip for the Camp fitting room. Never touches the player's equipment. */
+public final class WizardPreview implements Disposable {
+    private final float[] durations = WizardPalette.durations("idle");
+    private Texture idle;
+    private Upgrade robe, staff;
+    private float time;
+
+    public void draw(SpriteBatch batch, Upgrade robe, Upgrade staff, float centerX, float centerY) {
+        if (idle == null || this.robe != robe || this.staff != staff) {
+            dispose();
+            idle = new WizardPalette(robe, staff).load("idle", "S");
+            this.robe = robe;
+            this.staff = staff;
+        }
+        time += Gdx.graphics.getDeltaTime();
+        int frame = Player.getFrameAtTime(time, durations);
+        // The idle sprite's visible center is 57 px above the bottom of its 96 px cell.
+        batch.setColor(Color.WHITE);
+        batch.draw(idle, centerX - FRAME_SIZE, centerY - 57 * 2, FRAME_SIZE * 2, FRAME_SIZE * 2,
+                frame * FRAME_SIZE, 0, FRAME_SIZE, FRAME_SIZE, false, false);
+    }
+
+    @Override public void dispose() {
+        if (idle != null) idle.dispose();
+        idle = null;
+    }
+}

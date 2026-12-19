@@ -15,6 +15,9 @@ import static se.pedramfk.games.wizark.GroveArt.Icon.*;
 /** Timed attacks share the same positions and radii as their warning graphics. */
 final class EnemyAttacks {
     private static final float CHARGE_TIME = 0.46f;
+    static final float ARROW_LOCK = 0.78f, ARROW_RANGE = 384;
+    static final float MEND_TIME = 0.9f, BRACE_TIME = 1.05f;
+    private static final float MEND_RANGE = 176;
 
     private static float chargeSpeed(Foe foe) {
         return foe.boss ? 480 : 390;
@@ -57,11 +60,17 @@ final class EnemyAttacks {
         static final float SPEED = 176;
         static final float HALF_WIDTH = 9;
         final Vector2 center;
+        final float range;
         float radius;
 
         Pulse(Vector2 center, float delay) {
+            this(center, delay, 370);
+        }
+
+        Pulse(Vector2 center, float delay, float range) {
             this.center = center.cpy();
             radius = -delay * SPEED;
+            this.range = range;
         }
     }
 
@@ -103,7 +112,7 @@ final class EnemyAttacks {
         for (int i = pulses.size() - 1; i >= 0; i--) {
             Pulse pulse = pulses.get(i);
             pulse.radius += Pulse.SPEED * dt;
-            if (pulse.radius > 370) {
+            if (pulse.radius > pulse.range) {
                 pulses.remove(i);
             } else if (pulse.radius > 0) {
                 for (Fighter fighter : battle.fighters) {
@@ -172,8 +181,12 @@ final class EnemyAttacks {
 
     // True while the enemy is committed to a telegraphed attack.
     boolean act(Foe foe, float dt, float distance, Fighter target) {
-        if (foe.kind == BRIAR) return false;
+        if (foe.kind == BRIAR || foe.kind == CINDERBUG) return false;
         if (foe == draining) return true;
+        if (foe.castTime > 0) {
+            advanceCast(foe, dt);
+            return true;
+        }
         if (foe.windup > 0) {
             foe.windup -= dt;
             if (foe.windup <= 0) foe.charge = CHARGE_TIME;
@@ -187,6 +200,7 @@ final class EnemyAttacks {
         }
         foe.attack -= dt;
         if (distance > 320) return false;
+        if (foe.kind == RIMEHORN && distance > 145) return false;
         int wave = battle.run.wave;
         if (foe.kind == MORLO && distance > (wave >= 28 ? 145 : 116)) return false;
         if (foe.attack > 0) return foe.attack < 0.48f && foe.kind != RAM;
@@ -217,6 +231,25 @@ final class EnemyAttacks {
             case BLOOM:
                 zone(target.pos, Element.VENOM);
                 foe.attack = 3.1f;
+                break;
+            case HAWKEYE:
+                foe.heading.set(direction);
+                foe.castTime = ARROW_LOCK;
+                foe.attack = 2.45f;
+                break;
+            case MENDER:
+                foe.patient = woundedAlly(foe);
+                if (foe.patient == null) {
+                    volley(foe, direction, 1, 0, 137, 9);
+                    foe.attack = 1.7f;
+                } else {
+                    foe.castTime = MEND_TIME;
+                    foe.attack = 2.8f;
+                }
+                break;
+            case RIMEHORN:
+                foe.castTime = BRACE_TIME;
+                foe.attack = 3.5f;
                 break;
             case BRIAR_KING:
                 zone(target.pos, Element.THORNS);
@@ -322,6 +355,47 @@ final class EnemyAttacks {
         return true;
     }
 
+    private Foe woundedAlly(Foe caster) {
+        Foe patient = null;
+        int mostMissing = 0;
+        for (Foe ally : battle.foes) {
+            if (ally.kind == MENDER || ally.boss || ally.summon > 0 || ally.health <= 0) continue;
+            int missing = ally.maxHealth - ally.health;
+            if (missing > mostMissing && caster.pos.dst2(ally.pos) <= MEND_RANGE * MEND_RANGE) {
+                patient = ally;
+                mostMissing = missing;
+            }
+        }
+        return patient;
+    }
+
+    private void advanceCast(Foe foe, float dt) {
+        Foe ally = foe.patient;
+        if (ally != null && (ally.health <= 0 || ally.pos.dst2(foe.pos) > MEND_RANGE * MEND_RANGE)) {
+            foe.castTime = 0;
+            foe.patient = null;
+            return;
+        }
+        if ((foe.castTime -= dt) > 0) return;
+        switch (foe.kind) {
+            case HAWKEYE:
+                Shot arrow = new Shot(foe.pos, foe.heading.cpy().scl(380), 18, ARROW);
+                arrow.life = ARROW_RANGE / arrow.velocity.len();
+                battle.shots.add(arrow);
+                break;
+            case MENDER:
+                int amount = Math.min(ally.maxHealth - ally.health, Math.round(ally.maxHealth * 0.3f));
+                ally.health += amount;
+                if (amount > 0) battle.popups.add(new Battle.Popup(ally.pos, "+" + amount, HEALTH));
+                foe.patient = null;
+                break;
+            case RIMEHORN:
+                pulses.add(new Pulse(foe.pos, 0, 208));
+                break;
+            default: break;
+        }
+    }
+
     private void encloseHero(Fighter target) {
         float x = target.pos.x - 100, y = target.pos.y - 100;
         battle.placeWall(new Rectangle(x, y, 200, 12), 2.6f);
@@ -368,7 +442,7 @@ final class EnemyAttacks {
         falling.add(meteor);
     }
 
-    private void zone(Vector2 point, Element element) {
+    void zone(Vector2 point, Element element) {
         zones.add(new Zone(point.cpy(), element));
     }
 

@@ -1,108 +1,108 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="24" tilewidth="32" tileheight="32" infinite="0" nextlayerid="9" nextobjectid="111">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="42" height="32" tilewidth="32" tileheight="32" infinite="0" nextlayerid="9" nextobjectid="111">
  <tileset firstgid="1" source="../starlight-grove-mist/terrain.tsx"/>
  <tileset firstgid="481" source="../starlight-grove-mist/landmarks.tsx"/>
- <layer id="1" name="Ground" width="32" height="24">
+ <layer id="1" name="Ground" width="42" height="32">
   <data encoding="base64" compression="zlib">
-   eJztlsENwCAIRUEd1FE6iqPWg15+EE0UmjY9vJBWmkeBg4EoB4Ab+N4gj2bfGkMdbjFW0gEiRCQonKiFJ8z81kj/6+3HaOwvnTrXInnr3K56dln7U/PvMNuhAM7fv+cf7e5b/N3Zn3f7v1hzQZ+nX/I95Y9K/0ezxJnv9F+b/8jh5dd6cGr/JD9/3K/V5NH/RX9GePFeu5qr5Ih+R+gGhP9pkA==
+   eJztmMENwyAMRTFkkI6WUTIKo2S0coAqcsAYYyhKe3hCcdHXA1NFwRpz2oAzZreIUHvhGoFWTjb3wm3OJvBUyCE9QZ6zwyWvNwdD7edlDjtbMae578L+9ObMyu3FEHUDcXRxxLVNAYdGjEXknGpoOEMFrkvNczTcvaJqszzxuIinT4Tz5GueiXCGjjD/yNVGe27Rk+OkcYYZc3yOkucI/p79Xrn/6tM8k1t6ntV35to89lrRM+e1uqdr7Dv3HZXqQPze0nfqfJacSu/Jb3py90/q0uMJAqdf9qTcpU6Lee4cQOcblzOn5HTasfctWjmfPIzSfctS9zYYav3CnFue0llsWn8tR7Lu1r5r5LwBdGQSRg==
   </data>
  </layer>
- <layer id="6" name="Shade" width="32" height="24">
+ <layer id="6" name="Shade" width="42" height="32">
   <data encoding="base64" compression="zlib">
-   eJxjYBgFIxkoMTI4DCQeaP+PglEwCkbBKBgFo2AUjDQAALuoDGE=
+   eJzt0KENACAMRNFjFSbA1zAao1OHK6aBiv+SqjM/lY7RtFSEt0TbehZyQWcuOnPRmSvqNN9606xwVuhnAAAAAAD8tgGeNBUv
   </data>
  </layer>
- <layer id="5" name="Banks" width="32" height="24">
+ <layer id="5" name="Banks" width="42" height="32">
   <data encoding="base64" compression="zlib">
-   eJztwzENAAAMA6D6dzg3k9GjkJDQdOUAAGx5WoobIQ==
+   eJzt0rsNwCAMRVGP6lEyWwagD5VHiVuq5yIGKbpHQjQuLh+z1bDzsuFSM7eZ95fIhijMeH+JbIjCjPeXyIZQM/zPuj+9+8w7f3I/ueYHZwUAAAAAAPu9/EkvYQ==
   </data>
  </layer>
- <layer id="4" name="Paths" width="32" height="24">
+ <layer id="4" name="Paths" width="42" height="32">
   <data encoding="base64" compression="zlib">
-   eJztU8kNgDAMyyisgCg8qzw5BmCdjsIoHQ2LqhLfxn0gEUtW+rHdNomIw+H4GkZw7sTJkA/dsIroBgacI9haF5GEc4LXZcmHh54gfAYtfk0VTJHMh4e2aisgzPDI1vxQ3m7OhzYHIr/qiXy6/8r9P9X/Dv//zCGRb9q7WpWcP+vevap5/o5yB+3BvTXc4fgJbs31QrY=
+   eJztlEsKwCAMRHsUr1D6WRbX7SVzlB6tBnXR4kJlYjfzIAwufIaAmSZCCCGEWDCH2kC1GPYZ/G6NJZpHOtdmvqcZXGLZ5x7fuTV9Otdmvqdp3WeeR69j9Dx7HaPmCXQJylVwO6BLUK6C2wFdgnIV3PxHQL57vnXf/7XnW/f9qD1/xV49ok6rJgkhhLx4ADtTRBo=
   </data>
  </layer>
- <layer id="7" name="Walls" width="32" height="24">
+ <layer id="7" name="Walls" width="42" height="32">
   <data encoding="base64" compression="zlib">
-   eJxjYBgFo2DwgFhGhoYYRgYGWmCg2QRBGBFqyAXEmD1q/6j9o/aP2j9q/8i0P4RGdR8IA81uoJ3vRsFQBAAJWRs5
+   eJzt1rENwDAMxMD3joarZBePbmUHqol5gNoHSyWSpNu9I/sZScfVNmaBW53bdtpJs5NlJ8tOlp2s2t7gVpsbO2fT7/ndBDsl/cMBwZIeFQ==
   </data>
  </layer>
- <layer id="8" name="Props" width="32" height="24">
+ <layer id="8" name="Props" width="42" height="32">
   <data encoding="base64" compression="zlib">
-   eJxjYBgFo2AUjALqg/mM2MVn4hAfrGAZGe4lVc+cIRYmQx2QkgbpEf+jYBSMAuxg1mheohkAADXjBak=
+   eJzt1rENACAIBEDcfwKNiZ1zWlvYQ7wbgOIfEiIAoI7dasz8zXpk2GWbxtRFaW6JrIbdTMm/BHA73fsFqQ==
   </data>
  </layer>
  <objectgroup id="2" name="Landmarks">
-  <object id="3" name="blue_fir" gid="482" x="95.7577" y="106.858" width="128" height="128"/>
-  <object id="18" name="blue_fir" gid="482" x="497.192" y="108.028" width="128" height="128"/>
-  <object id="4" name="blue_fir" gid="482" x="148.454" y="109.746" width="128" height="128"/>
-  <object id="16" name="blue_fir" gid="482" x="549.888" y="110.915" width="128" height="128"/>
-  <object id="5" name="blue_fir" gid="482" x="188.407" y="103.949" width="128" height="128"/>
-  <object id="22" name="blue_fir" gid="482" x="589.841" y="105.118" width="128" height="128"/>
-  <object id="6" name="blue_fir" gid="482" x="240.381" y="109.724" width="128" height="128"/>
-  <object id="17" name="blue_fir" gid="482" x="641.815" y="110.893" width="128" height="128"/>
-  <object id="7" name="blue_fir" gid="482" x="269.256" y="101.061" width="128" height="128"/>
-  <object id="26" name="blue_fir" gid="482" x="670.69" y="102.23" width="128" height="128"/>
-  <object id="8" name="blue_fir" gid="482" x="320.508" y="102.505" width="128" height="128"/>
-  <object id="24" name="blue_fir" gid="482" x="721.942" y="103.674" width="128" height="128"/>
-  <object id="9" name="blue_fir" gid="482" x="362.376" y="106.836" width="128" height="128"/>
-  <object id="19" name="blue_fir" gid="482" x="763.81" y="108.005" width="128" height="128"/>
-  <object id="10" name="blue_fir" gid="482" x="407.854" y="102.505" width="128" height="128"/>
-  <object id="25" name="blue_fir" gid="482" x="809.288" y="103.674" width="128" height="128"/>
-  <object id="14" name="blue_fir" gid="482" x="379.854" y="100.505" width="128" height="128"/>
-  <object id="27" name="blue_fir" gid="482" x="781.288" y="101.674" width="128" height="128"/>
-  <object id="11" name="blue_fir" gid="482" x="296.687" y="104.67" width="128" height="128"/>
-  <object id="21" name="blue_fir" gid="482" x="698.121" y="105.84" width="128" height="128"/>
-  <object id="12" name="blue_fir" gid="482" x="218.003" y="94.5644" width="128" height="128"/>
-  <object id="28" name="blue_fir" gid="482" x="619.437" y="95.7335" width="128" height="128"/>
-  <object id="13" name="blue_fir" gid="482" x="127.048" y="105.392" width="128" height="128"/>
-  <object id="20" name="blue_fir" gid="482" x="528.482" y="106.562" width="128" height="128"/>
-  <object id="15" name="blue_fir" gid="482" x="447.796" y="102.888" width="128" height="128"/>
-  <object id="23" name="blue_fir" gid="482" x="849.23" y="104.057" width="128" height="128"/>
-  <object id="29" name="blue_fir" gid="482" x="881.23" y="104.057" width="128" height="128"/>
-  <object id="30" name="blue_fir" gid="482" x="912.23" y="104.057" width="128" height="128"/>
-  <object id="31" name="blue_fir" gid="482" x="910.23" y="98.0571" width="128" height="128"/>
-  <object id="32" name="blue_fir" gid="482" x="80.6734" y="95.6885" width="128" height="128"/>
-  <object id="33" name="blue_fir" gid="482" x="947.036" y="95.8728" width="128" height="128"/>
-  <object id="35" name="blue_fir" gid="482" x="34.4862" y="109.827" width="128" height="128"/>
-  <object id="36" name="blue_fir" gid="482" x="39.8592" y="70.4703" width="128" height="128"/>
-  <object id="37" name="blue_fir" gid="482" x="120.76" y="66.0973" width="128" height="128"/>
-  <object id="38" name="blue_fir" gid="482" x="175.423" y="65.004" width="128" height="128"/>
-  <object id="39" name="blue_fir" gid="482" x="969.353" y="101.167" width="128" height="128"/>
-  <object id="40" name="blue_fir" gid="482" x="1000.74" y="105.592" width="128" height="128"/>
-  <object id="41" name="blue_fir" gid="482" x="987.467" y="80.5215" width="128" height="128"/>
-  <object id="42" name="blue_fir" gid="482" x="244.214" y="77.572" width="128" height="128"/>
-  <object id="43" name="blue_fir" gid="482" x="444.185" y="88.3601" width="128" height="128"/>
-  <object id="44" name="blue_fir" gid="482" x="295.638" y="54.8814" width="128" height="128"/>
-  <object id="45" name="blue_fir" gid="482" x="376.538" y="50.5084" width="128" height="128"/>
-  <object id="46" name="blue_fir" gid="482" x="499.992" y="61.9831" width="128" height="128"/>
-  <object id="47" name="blue_fir" gid="482" x="693.074" y="83.6284" width="128" height="128"/>
-  <object id="48" name="blue_fir" gid="482" x="544.526" y="50.1497" width="128" height="128"/>
-  <object id="49" name="blue_fir" gid="482" x="625.427" y="45.7767" width="128" height="128"/>
-  <object id="50" name="blue_fir" gid="482" x="748.881" y="57.2514" width="128" height="128"/>
-  <object id="51" name="blue_fir" gid="482" x="936.284" y="82.6821" width="128" height="128"/>
-  <object id="52" name="blue_fir" gid="482" x="787.736" y="49.2034" width="128" height="128"/>
-  <object id="53" name="blue_fir" gid="482" x="852.637" y="55.8304" width="128" height="128"/>
-  <object id="54" name="blue_fir" gid="482" x="992.091" y="56.3051" width="128" height="128"/>
-  <object id="55" name="blue_fir" gid="482" x="901.095" y="768.353" width="128" height="128"/>
-  <object id="56" name="blue_fir" gid="482" x="899.095" y="762.353" width="128" height="128"/>
-  <object id="57" name="blue_fir" gid="482" x="935.901" y="760.168" width="128" height="128"/>
-  <object id="58" name="blue_fir" gid="482" x="958.218" y="765.463" width="128" height="128"/>
-  <object id="59" name="blue_fir" gid="482" x="989.605" y="769.888" width="128" height="128"/>
-  <object id="60" name="blue_fir" gid="482" x="976.332" y="744.817" width="128" height="128"/>
-  <object id="61" name="blue_fir" gid="482" x="925.149" y="746.978" width="128" height="128"/>
-  <object id="62" name="blue_fir" gid="482" x="980.956" y="720.601" width="128" height="128"/>
-  <object id="63" name="blue_fir" gid="2147484130" x="119.902" y="764.497" width="128" height="128"/>
-  <object id="64" name="blue_fir" gid="2147484130" x="121.902" y="758.497" width="128" height="128"/>
-  <object id="65" name="blue_fir" gid="2147484130" x="85.096" y="756.312" width="128" height="128"/>
-  <object id="66" name="blue_fir" gid="2147484130" x="62.779" y="761.607" width="128" height="128"/>
-  <object id="67" name="blue_fir" gid="2147484130" x="31.392" y="766.032" width="128" height="128"/>
-  <object id="68" name="blue_fir" gid="2147484130" x="44.665" y="740.961" width="128" height="128"/>
-  <object id="69" name="blue_fir" gid="2147484130" x="95.848" y="743.122" width="128" height="128"/>
-  <object id="70" name="blue_fir" gid="2147484130" x="40.041" y="716.745" width="128" height="128"/>
+  <object id="3" name="blue_fir" gid="482" x="255.758" y="234.858" width="128" height="128"/>
+  <object id="18" name="blue_fir" gid="482" x="657.192" y="236.028" width="128" height="128"/>
+  <object id="4" name="blue_fir" gid="482" x="308.454" y="237.746" width="128" height="128"/>
+  <object id="16" name="blue_fir" gid="482" x="709.888" y="238.915" width="128" height="128"/>
+  <object id="5" name="blue_fir" gid="482" x="348.407" y="231.949" width="128" height="128"/>
+  <object id="22" name="blue_fir" gid="482" x="749.841" y="233.118" width="128" height="128"/>
+  <object id="6" name="blue_fir" gid="482" x="400.381" y="237.724" width="128" height="128"/>
+  <object id="17" name="blue_fir" gid="482" x="801.815" y="238.893" width="128" height="128"/>
+  <object id="7" name="blue_fir" gid="482" x="429.256" y="229.061" width="128" height="128"/>
+  <object id="26" name="blue_fir" gid="482" x="830.69" y="230.23" width="128" height="128"/>
+  <object id="8" name="blue_fir" gid="482" x="480.508" y="230.505" width="128" height="128"/>
+  <object id="24" name="blue_fir" gid="482" x="881.942" y="231.674" width="128" height="128"/>
+  <object id="9" name="blue_fir" gid="482" x="522.376" y="234.836" width="128" height="128"/>
+  <object id="19" name="blue_fir" gid="482" x="923.81" y="236.005" width="128" height="128"/>
+  <object id="10" name="blue_fir" gid="482" x="567.854" y="230.505" width="128" height="128"/>
+  <object id="25" name="blue_fir" gid="482" x="969.288" y="231.674" width="128" height="128"/>
+  <object id="14" name="blue_fir" gid="482" x="539.854" y="228.505" width="128" height="128"/>
+  <object id="27" name="blue_fir" gid="482" x="941.288" y="229.674" width="128" height="128"/>
+  <object id="11" name="blue_fir" gid="482" x="456.687" y="232.67" width="128" height="128"/>
+  <object id="21" name="blue_fir" gid="482" x="858.121" y="233.84" width="128" height="128"/>
+  <object id="12" name="blue_fir" gid="482" x="378.003" y="222.564" width="128" height="128"/>
+  <object id="28" name="blue_fir" gid="482" x="779.437" y="223.733" width="128" height="128"/>
+  <object id="13" name="blue_fir" gid="482" x="287.048" y="233.392" width="128" height="128"/>
+  <object id="20" name="blue_fir" gid="482" x="688.482" y="234.562" width="128" height="128"/>
+  <object id="15" name="blue_fir" gid="482" x="607.796" y="230.888" width="128" height="128"/>
+  <object id="23" name="blue_fir" gid="482" x="1009.23" y="232.057" width="128" height="128"/>
+  <object id="29" name="blue_fir" gid="482" x="1041.23" y="232.057" width="128" height="128"/>
+  <object id="30" name="blue_fir" gid="482" x="1072.23" y="232.057" width="128" height="128"/>
+  <object id="31" name="blue_fir" gid="482" x="1070.23" y="226.057" width="128" height="128"/>
+  <object id="32" name="blue_fir" gid="482" x="240.673" y="223.689" width="128" height="128"/>
+  <object id="33" name="blue_fir" gid="482" x="1107.04" y="223.873" width="128" height="128"/>
+  <object id="35" name="blue_fir" gid="482" x="194.486" y="237.827" width="128" height="128"/>
+  <object id="36" name="blue_fir" gid="482" x="199.859" y="198.47" width="128" height="128"/>
+  <object id="37" name="blue_fir" gid="482" x="280.76" y="194.097" width="128" height="128"/>
+  <object id="38" name="blue_fir" gid="482" x="335.423" y="193.004" width="128" height="128"/>
+  <object id="39" name="blue_fir" gid="482" x="1129.35" y="229.167" width="128" height="128"/>
+  <object id="40" name="blue_fir" gid="482" x="1160.74" y="233.592" width="128" height="128"/>
+  <object id="41" name="blue_fir" gid="482" x="1147.47" y="208.522" width="128" height="128"/>
+  <object id="42" name="blue_fir" gid="482" x="404.214" y="205.572" width="128" height="128"/>
+  <object id="43" name="blue_fir" gid="482" x="604.185" y="216.36" width="128" height="128"/>
+  <object id="44" name="blue_fir" gid="482" x="455.638" y="182.881" width="128" height="128"/>
+  <object id="45" name="blue_fir" gid="482" x="536.538" y="178.508" width="128" height="128"/>
+  <object id="46" name="blue_fir" gid="482" x="659.992" y="189.983" width="128" height="128"/>
+  <object id="47" name="blue_fir" gid="482" x="853.074" y="211.628" width="128" height="128"/>
+  <object id="48" name="blue_fir" gid="482" x="704.526" y="178.15" width="128" height="128"/>
+  <object id="49" name="blue_fir" gid="482" x="785.427" y="173.777" width="128" height="128"/>
+  <object id="50" name="blue_fir" gid="482" x="908.881" y="185.251" width="128" height="128"/>
+  <object id="51" name="blue_fir" gid="482" x="1096.28" y="210.682" width="128" height="128"/>
+  <object id="52" name="blue_fir" gid="482" x="947.736" y="177.203" width="128" height="128"/>
+  <object id="53" name="blue_fir" gid="482" x="1012.64" y="183.83" width="128" height="128"/>
+  <object id="54" name="blue_fir" gid="482" x="1152.09" y="184.305" width="128" height="128"/>
+  <object id="55" name="blue_fir" gid="482" x="1061.1" y="896.353" width="128" height="128"/>
+  <object id="56" name="blue_fir" gid="482" x="1059.1" y="890.353" width="128" height="128"/>
+  <object id="57" name="blue_fir" gid="482" x="1095.9" y="888.168" width="128" height="128"/>
+  <object id="58" name="blue_fir" gid="482" x="1118.22" y="893.463" width="128" height="128"/>
+  <object id="59" name="blue_fir" gid="482" x="1149.61" y="897.888" width="128" height="128"/>
+  <object id="60" name="blue_fir" gid="482" x="1136.33" y="872.817" width="128" height="128"/>
+  <object id="61" name="blue_fir" gid="482" x="1085.15" y="874.978" width="128" height="128"/>
+  <object id="62" name="blue_fir" gid="482" x="1140.96" y="848.601" width="128" height="128"/>
+  <object id="63" name="blue_fir" gid="2147484130" x="279.902" y="892.497" width="128" height="128"/>
+  <object id="64" name="blue_fir" gid="2147484130" x="281.902" y="886.497" width="128" height="128"/>
+  <object id="65" name="blue_fir" gid="2147484130" x="245.096" y="884.312" width="128" height="128"/>
+  <object id="66" name="blue_fir" gid="2147484130" x="222.779" y="889.607" width="128" height="128"/>
+  <object id="67" name="blue_fir" gid="2147484130" x="191.392" y="894.032" width="128" height="128"/>
+  <object id="68" name="blue_fir" gid="2147484130" x="204.665" y="868.961" width="128" height="128"/>
+  <object id="69" name="blue_fir" gid="2147484130" x="255.848" y="871.122" width="128" height="128"/>
+  <object id="70" name="blue_fir" gid="2147484130" x="200.041" y="844.745" width="128" height="128"/>
  </objectgroup>
- <objectgroup id="3" name="Gameplay markers">
-  <object id="2" name="spawn" type="marker" x="515.462" y="534.978">
+ <objectgroup id="3" name="Gameplay markers" visible="0">
+  <object id="2" name="spawn" type="marker" x="675.462" y="640">
    <point/>
   </object>
  </objectgroup>

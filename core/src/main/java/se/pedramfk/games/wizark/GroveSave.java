@@ -4,7 +4,6 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Preferences;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.Json;
-import se.pedramfk.games.wizark.RunState.Mode;
 
 /** Separate solo and co-op checkpoints. Combat resumes at wave start, breaks resume in place. */
 final class GroveSave {
@@ -13,8 +12,33 @@ final class GroveSave {
 
     static final class Checkpoint {
         RunState run, partner;
-        GroveTreasure.State props;
+        GroveTreasure.State props, otherLevelProps;
         Vector2 position, partnerPosition;
+
+        static Checkpoint capture(Battle battle) {
+            Checkpoint saved = new Checkpoint();
+            saved.run = battle.run;
+            saved.position = battle.fighters[0].pos;
+            if (battle.multiplayer()) {
+                saved.partner = battle.fighters[1].run;
+                saved.partnerPosition = battle.fighters[1].pos;
+            }
+            saved.props = battle.treasure.state;
+            saved.otherLevelProps = battle.otherLevelProps;
+            return saved;
+        }
+
+        /** The run travels with the party. Keys, looted coins and barrels stay in their own map. */
+        static Checkpoint crossWaygate(Battle battle) {
+            if (battle.versus || battle.run.tutorial || !battle.run.waygateOpen()
+                    || battle.run.mode != RunState.Mode.REST) return null;
+            Checkpoint arrival = capture(battle);
+            for (Fighter fighter : battle.fighters) fighter.run.level = 3 - fighter.run.level;
+            arrival.position = arrival.partnerPosition = null;
+            arrival.props = battle.otherLevelProps;
+            arrival.otherLevelProps = battle.treasure.state;
+            return arrival;
+        }
     }
 
     private final Preferences preferences;
@@ -35,7 +59,9 @@ final class GroveSave {
                     || saved.run.wave < 1 || saved.run.health <= 0) return null;
             if (coop && (saved.partner == null || saved.partnerPosition == null || saved.partner.health <= 0
                     || saved.partner.wave != saved.run.wave || saved.partner.intermission != saved.run.intermission)) return null;
-            if (saved.run.intermission && saved.run.mode != Mode.WON) saved.run.mode = Mode.REST;
+            if (saved.run.level < 1 || saved.run.level > 2 || (coop && saved.partner.level != saved.run.level)) return null;
+            saved.run.restoreProgress();
+            if (coop) saved.partner.restoreProgress();
             return saved;
         } catch (RuntimeException error) {
             Gdx.app.error("Wizark", "Could not read the saved run", error);
@@ -45,14 +71,7 @@ final class GroveSave {
 
     void write(Battle battle) {
         if (battle.run.tutorial || battle.versus) return;
-        Checkpoint saved = new Checkpoint();
-        saved.run = battle.run;
-        saved.position = battle.fighters[0].pos;
-        if (battle.multiplayer()) {
-            saved.partner = battle.fighters[1].run;
-            saved.partnerPosition = battle.fighters[1].pos;
-        }
-        saved.props = battle.treasure.state;
+        Checkpoint saved = Checkpoint.capture(battle);
         try {
             preferences.putString(battle.multiplayer() ? COOP_KEY : KEY, json.toJson(saved));
             preferences.flush();

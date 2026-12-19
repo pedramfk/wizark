@@ -14,8 +14,6 @@ import com.badlogic.gdx.maps.objects.PointMapObject;
 import com.badlogic.gdx.maps.tiled.TiledMap;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.math.Vector3;
-import com.badlogic.gdx.utils.JsonReader;
-import com.badlogic.gdx.utils.JsonValue;
 
 import se.pedramfk.games.wizark.RunState.Ability;
 import se.pedramfk.games.wizark.RunState.Upgrade;
@@ -26,14 +24,16 @@ import java.util.List;
 
 public final class Player {
 
-    private static final String WIZARD_PATH = "sprites/wizard/v2/strips/";
-    private static final int FRAME_SIZE = 96;
+    static final int FRAME_SIZE = 96;
     private static final float ACTION_FRAME_DURATION = 0.055f;
+    // The following frames contain a baked-in horizontal ray that cannot follow free aim.
+    private static final int BEAM_POSE = 2;
+    private final Vector2[] beamTips = new Vector2[8];
     private static final float PLAYER_SPEED = 148f;
     private static final float DASH_SPEED = 520f;
     private static final int DASH_MOVE_START_FRAME = 2;
     private static final int DASH_MOVE_END_FRAME = 6;
-    private static final float PLAYER_PIVOT_FROM_BOTTOM = 35f;
+    static final float PLAYER_PIVOT_FROM_BOTTOM = 35f;
     private static final float[] JUMP_SHADOW_WIDTHS = {24f, 24f, 20f, 18f, 16f, 20f, 24f, 24f};
     private static final String[] DIRECTIONS = {"E", "NE", "N", "NW", "W", "SW", "S", "SE"};
 
@@ -46,9 +46,9 @@ public final class Player {
     private final TextureRegion[][] dashFrames = new TextureRegion[8][8];
     private final TextureRegion[][] beamFrames = new TextureRegion[8][8];
     private final TextureRegion[][] slamFrames = new TextureRegion[8][8];
-    private final float[] idleFrameDurations = new float[8];
-    private final float[] runFrameDurations = new float[8];
-    private final float[] jumpFrameDurations = new float[8];
+    private final float[] idleFrameDurations = WizardPalette.durations("idle");
+    private final float[] runFrameDurations = WizardPalette.durations("run");
+    private final float[] jumpFrameDurations = WizardPalette.durations("jump");
     private final Vector2 position = new Vector2();
     private final Vector2 moveTarget = new Vector2();
     private final Vector2 movement = new Vector2();
@@ -82,7 +82,10 @@ public final class Player {
 
         jumpShadow = createJumpShadow();
         loadOutfit();
-        loadLocomotionFrameDurations();
+        for (int i = 0; i < DIRECTIONS.length; i++) {
+            beamTips[i] = WizardPalette.wandTip("beam", DIRECTIONS[i], BEAM_POSE, new Vector2());
+        }
+        for (float duration : jumpFrameDurations) jumpDuration += duration;
 
         this.collisions = collisions;
         reset(map);
@@ -98,13 +101,14 @@ public final class Player {
     }
 
     private void loadOutfit() {
-        loadFrames("idle", idleFrames);
-        loadFrames("run", runFrames);
-        loadFrames("jump", jumpFrames);
-        loadFrames("strike", strikeFrames);
-        loadFrames("dash", dashFrames);
-        loadFrames("beam", beamFrames);
-        loadFrames("slam", slamFrames);
+        WizardPalette palette = new WizardPalette(robe, staff);
+        loadFrames(palette, "idle", idleFrames);
+        loadFrames(palette, "run", runFrames);
+        loadFrames(palette, "jump", jumpFrames);
+        loadFrames(palette, "strike", strikeFrames);
+        loadFrames(palette, "dash", dashFrames);
+        loadFrames(palette, "beam", beamFrames);
+        loadFrames(palette, "slam", slamFrames);
     }
 
     public void reset(TiledMap map) {
@@ -162,7 +166,7 @@ public final class Player {
 
         if (channeling) {
             activeActionFrames = beamFrames;
-            actionTime = 4 * ACTION_FRAME_DURATION;
+            actionTime = BEAM_POSE * ACTION_FRAME_DURATION;
             return;
         }
 
@@ -241,6 +245,7 @@ public final class Player {
         } else if (activeActionFrames != null) {
             frames = activeActionFrames;
             frame = Math.min((int) (actionTime / frameDuration()), frames[facing].length - 1);
+            if (frames == beamFrames && frame > BEAM_POSE && frame < 7) frame = BEAM_POSE;
         } else if (moving) {
             frames = runFrames;
             frame = getFrameAtTime(locomotionTime, runFrameDurations);
@@ -258,6 +263,10 @@ public final class Player {
 
     public Vector2 getAim() {
         return aim;
+    }
+
+    public Vector2 beamTip() {
+        return beamTips[facing];
     }
 
     public boolean jumping() {
@@ -350,27 +359,14 @@ public final class Player {
         return texture;
     }
 
-    private void loadFrames(String action, TextureRegion[][] frames) {
+    private void loadFrames(WizardPalette palette, String action, TextureRegion[][] frames) {
         for (int direction = 0; direction < DIRECTIONS.length; direction++) {
-            String path = WIZARD_PATH + action + "/" + action + "_" + DIRECTIONS[direction] + ".png";
-            Texture texture = WizardPalette.load(path, robe, staff);
+            Texture texture = palette.load(action, DIRECTIONS[direction]);
             texture.setFilter(TextureFilter.Nearest, TextureFilter.Nearest);
             textures.add(texture);
             for (int frame = 0; frame < frames[direction].length; frame++) {
                 frames[direction][frame] = new TextureRegion(texture, frame * FRAME_SIZE, 0, FRAME_SIZE, FRAME_SIZE);
             }
-        }
-    }
-
-    private void loadLocomotionFrameDurations() {
-        JsonValue frames = new JsonReader().parse(Gdx.files.internal("sprites/wizard/v2/wizard.json"))
-                .get("frames");
-        for (int frame = 0; frame < idleFrameDurations.length; frame++) {
-            String suffix = String.format("%02d.png", frame);
-            idleFrameDurations[frame] = frames.get("idle_S_" + suffix).getFloat("duration") / 1000f;
-            runFrameDurations[frame] = frames.get("run_S_" + suffix).getFloat("duration") / 1000f;
-            jumpFrameDurations[frame] = frames.get("jump_S_" + suffix).getFloat("duration") / 1000f;
-            jumpDuration += jumpFrameDurations[frame];
         }
     }
 
@@ -403,7 +399,7 @@ public final class Player {
         facing = (index % DIRECTIONS.length + DIRECTIONS.length) % DIRECTIONS.length;
     }
 
-    private int getFrameAtTime(float time, float[] durations) {
+    static int getFrameAtTime(float time, float[] durations) {
         float cycleDuration = 0f;
         for (float duration : durations) {
             cycleDuration += duration;

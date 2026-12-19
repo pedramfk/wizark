@@ -1,5 +1,6 @@
 package se.pedramfk.games.wizark;
 
+import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.math.MathUtils;
 
 /** Stats and purchases last for one attempt at the grove. */
@@ -34,17 +35,19 @@ public final class RunState {
         }
     }
 
+    private enum Slot { ROBE, STAFF }
+
     public enum Upgrade {
 
         POWER("Power", "+3 spell damage", 26, 6),
         HEART("Heart", "+25 max HP & heal", 24, 4),
-        FOCUS("Focus", "+20 mana & +1 regen/s", 25, 4),
-        HASTE("Haste", "8% shorter cooldowns", 32, 4),
+        FOCUS("Focus", "+15 MP, +1/s at rest", 25, 4),
+        HASTE("Haste", "6% shorter cooldowns", 32, 4),
 
         AEGIS("Aegis", "Block one hit every #s", 45, 22, 17, 12),
-        LIFE("Lifebloom", "Heal # HP on each kill", 40, 1, 2, 4),
+        LIFE("Lifebloom", "+# HP on kill, once per 2s", 40, 1, 2, 4),
         ARMOR("Oakskin", "Take # less damage per hit", 38, 1, 2, 3),
-        PHOENIX("Phoenix", "Revive once a wave at #% HP", 65, 20, 30, 45),
+        PHOENIX("Phoenix", "Revive once a wave at #% HP", 78, 15, 25, 35),
 
         PRISM("Prism", "Wider beam, +#% damage", 44, 25, 50, 75),
         FORK("Fork", "Two extra bolts at #% power", 52, 15, 25, 40),
@@ -52,9 +55,9 @@ public final class RunState {
         EXECUTE("Reaper", "+#% vs targets below 30%", 36, 15, 30, 50),
 
         RUSH("Bloodlust", "+#% speed for 4s on kill", 32, 15, 30, 50),
-        ECHO("Echo", "Repeat slam at #% power", 46, 40, 70, 100),
-        FLOW("Flow", "Kills cut cooldowns by #ms", 40, 350, 650, 1000),
-        WIND("Windstep", "# MP dash, faster recharge", 36, 12, 10, 8),
+        ECHO("Echo", "Repeat slam at #% power", 46, 30, 50, 70),
+        FLOW("Flow", "Kill -#ms CD, once per 2s", 40, 200, 350, 500),
+        WIND("Windstep", "# MP dash, faster recharge", 36, 13, 11, 9),
 
         CHANNEL("Sunray", "Hold R to steer, 35 MP/s", 1, 3),
         QUAKE("Quake", "Wider, stronger slam + stun", 1, 3),
@@ -62,17 +65,37 @@ public final class RunState {
         WIDE("Comet", "Larger strikes, +1 MP/rank", 1, 3),
         LEAP("Vault", "Jump down banks safely", 1),
 
-        CLOAK("Dusk robe", "Blue twilight cloth", 0),
-        JADE("Jade robe", "Sea green cloth", 135),
-        ROSE("Rose robe", "Crimson silk", 210),
-        STAFF("Mist staff", "Mint crystal", 0),
-        SOLAR("Sun staff", "Gold crystal and spells", 165),
-        VOID("Void staff", "Violet crystal and spells", 255);
+        CLOAK("Dusk robe", "Blue twilight cloth", 0, Slot.ROBE, "5dbaf3"),
+        JADE("Jade robe", "Sea green cloth", 135, Slot.ROBE, "83f7d1"),
+        ROSE("Rose robe", "Crimson silk", 210, Slot.ROBE, "f06970"),
+        STAFF("Mist staff", "Mint crystal", 0, Slot.STAFF, "83f7d1"),
+        SOLAR("Sun staff", "Gold crystal and spells", 165, Slot.STAFF, "ffdb67"),
+        VOID("Void staff", "Violet crystal and spells", 255, Slot.STAFF, "e4b4ff"),
+        AURORA("Aurora robe", "Twinkling stars and silk", 270, Slot.ROBE, "ac89ff"),
+        GLACIER("Glacier staff", "Ice shards and blue spells", 285, Slot.STAFF, "62baff"),
+        CINDER("Cinder robe", "Rising sparks and flame", 320, Slot.ROBE, "ff9e38"),
+        NOVA("Nova staff", "Orbiting sparks, pink spells", 335, Slot.STAFF, "ff72bc");
 
         final String label, description;
         final int maxLevel, baseCost;
 
         private final int[] effects;
+        private Slot slot;
+        private Color skinColor;
+
+        Upgrade(String label, String description, int cost, Slot slot, String color) {
+            this(label, description, cost);
+            this.slot = slot;
+            skinColor = Color.valueOf(color);
+        }
+
+        boolean isRobe() {
+            return slot == Slot.ROBE;
+        }
+
+        Color skinColor() {
+            return skinColor;
+        }
 
         Upgrade(String label, String description, int cost) {
             this(label, description, cost, 1);
@@ -107,7 +130,8 @@ public final class RunState {
         COTTAGE("Cottage", Upgrade.AEGIS, Upgrade.LIFE, Upgrade.ARMOR, Upgrade.PHOENIX),
         BAZAAR("Bazaar", Upgrade.PRISM, Upgrade.FORK, Upgrade.FOURTH, Upgrade.EXECUTE),
         WELL("Well", Upgrade.RUSH, Upgrade.ECHO, Upgrade.FLOW, Upgrade.WIND),
-        CAMP("Camp", Upgrade.CLOAK, Upgrade.STAFF, Upgrade.JADE, Upgrade.SOLAR, Upgrade.ROSE, Upgrade.VOID),
+        CAMP("Camp", Upgrade.CLOAK, Upgrade.STAFF, Upgrade.JADE, Upgrade.SOLAR, Upgrade.ROSE, Upgrade.VOID,
+                Upgrade.AURORA, Upgrade.GLACIER, Upgrade.CINDER, Upgrade.NOVA),
         SENTINEL("Sentinel", Upgrade.CHANNEL, Upgrade.QUAKE, Upgrade.RAMMING, Upgrade.WIDE, Upgrade.LEAP);
 
         final String title;
@@ -127,21 +151,24 @@ public final class RunState {
 
     private static final Stage[] STAGES = Stage.values();
     static final int WAVES = STAGES.length;
-    static final int HEAL = 30, RESTORE = 70;
+    static final int HEAL = 30, RESTORE = 60;
     static final float BREAK_SECONDS = 35f;
     static final float CHANNEL_SECONDS = 2.4f;
     static final int CHANNEL_DRAIN = 7;
-    static final int POTION_LIMIT = 5;
+    static final int POTION_LIMIT = 3;
+    static final float HEAL_DELAY = 6, MANA_DELAY = 3.2f;
+    private static final float HASTE_PER_RANK = 0.06f;
     transient int savedWave, savedCoopWave, lesson;
     transient boolean tutorial;
     int sigils;
-    float channelTime, regenDelay;
+    float channelTime, regenDelay, healDelay, manaDelay;
+    private float lifeDelay, flowDelay;
     Upgrade robe = Upgrade.CLOAK, staff = Upgrade.STAFF;
     Mode mode = Mode.READY;
     Shop shop = Shop.SUPPLIES;
     boolean intermission, revived;
     float restTime, shieldCooldown, bloodRush, chilled;
-    int wave = 1, remaining, kills, coins, clearGold;
+    int level = 1, wave = 1, remaining, kills, coins, clearGold;
     int health = 100, maxHealth = 100, maxMana = 100, damage = 18;
     int healthPotions = 1, manaPotions = 1;
     int chain, bossHealth, bossMax;
@@ -149,10 +176,36 @@ public final class RunState {
     String notice = "";
     float noticeTime;
     private final float[] cooldowns = new float[Ability.values().length];
-    private final int[] levels = new int[Upgrade.values().length];
+    private int[] levels = new int[Upgrade.values().length];
 
     RunState() {
         levels[robe.ordinal()] = levels[staff.ordinal()] = 1;
+    }
+
+    void restoreProgress() {
+        // Checkpoints store ranks in enum order. New cosmetics are appended.
+        levels = java.util.Arrays.copyOf(levels, Upgrade.values().length);
+        healthPotions = Math.min(healthPotions, POTION_LIMIT);
+        manaPotions = Math.min(manaPotions, POTION_LIMIT);
+        maxMana = 100 + 15 * level(Upgrade.FOCUS);
+        mana = Math.min(mana, maxMana);
+        if (intermission && mode != Mode.WON) mode = Mode.REST;
+    }
+
+    boolean waygateOpen() {
+        return intermission && wave >= WAVES;
+    }
+
+    String area() {
+        return level == 2 ? "Ember Vault" : "Starlight Grove";
+    }
+
+    String destination() {
+        return level == 2 ? "Starlight Grove" : "Ember Vault";
+    }
+
+    GroveArt.Icon[] pack() {
+        return level == 2 ? stage().vaultPack() : stage().pack;
     }
 
     static RunState partner() {
@@ -203,14 +256,18 @@ public final class RunState {
 
     void advance(float dt) {
         time += dt;
-        if (intermission) restTime = Math.max(0, restTime - dt);
+        if (intermission && !waygateOpen()) restTime = Math.max(0, restTime - dt);
         bloodRush = Math.max(0, bloodRush - dt);
         chilled = Math.max(0, chilled - dt);
         shieldCooldown = Math.max(0, shieldCooldown - dt);
         float recovering = Math.max(0, dt - regenDelay);
         regenDelay = Math.max(0, regenDelay - dt);
-        // Sustained fire spends mana faster than it regenerates. Pausing between volleys helps.
-        if (channelTime <= 0) mana = Math.min(maxMana, mana + (6 + level(Upgrade.FOCUS)) * dt + 8 * recovering);
+        // Focus rewards measured volleys. Casting never scales its own mana supply.
+        if (channelTime <= 0) mana = Math.min(maxMana, mana + 5 * dt + (16 + level(Upgrade.FOCUS)) * recovering);
+        healDelay = Math.max(0, healDelay - dt);
+        manaDelay = Math.max(0, manaDelay - dt);
+        lifeDelay = Math.max(0, lifeDelay - dt);
+        flowDelay = Math.max(0, flowDelay - dt);
         for (int i = 0; i < cooldowns.length; i++) {
             cooldowns[i] = Math.max(0, cooldowns[i] - dt);
         }
@@ -231,8 +288,8 @@ public final class RunState {
     }
 
     float duration(Ability ability) {
-        float seconds = ability.seconds * (1f - 0.08f * level(Upgrade.HASTE));
-        if (ability == Ability.DASH) seconds *= 1f - level(Upgrade.WIND) / 6f;
+        float seconds = ability.seconds * (1f - HASTE_PER_RANK * level(Upgrade.HASTE));
+        if (ability == Ability.DASH) seconds *= 1f - 0.08f * level(Upgrade.WIND);
         return seconds;
     }
 
@@ -245,21 +302,33 @@ public final class RunState {
     boolean cast(Ability ability) {
         if (cooldown(ability) > 0 || channelTime > 0) return false;
         if (mana < cost(ability)) {
-            notice("Low mana  /  Drink a mana potion");
+            if (noticeTime == 0) notice(manaPotions > 0 && manaDelay == 0
+                    ? "Low mana  /  Drink a mana potion" : "Low mana  /  Pause fire to recharge");
             return false;
         }
         mana -= cost(ability);
-        regenDelay = 0.8f;
+        regenDelay = 0.65f;
         cooldowns[ability.ordinal()] = duration(ability);
         return true;
     }
 
     void kill() {
-        if (health > 0) health = Math.min(maxHealth, health + effect(Upgrade.LIFE));
+        if (health > 0 && health < maxHealth && lifeDelay == 0 && has(Upgrade.LIFE)) {
+            health = Math.min(maxHealth, health + effect(Upgrade.LIFE));
+            lifeDelay = 2;
+        }
         if (has(Upgrade.RUSH)) bloodRush = 4;
-        if (has(Upgrade.FLOW)) {
+        if (has(Upgrade.FLOW) && flowDelay == 0) {
             float reduction = effect(Upgrade.FLOW) / 1000f;
-            for (int i = 0; i < cooldowns.length; i++) cooldowns[i] = Math.max(0, cooldowns[i] - reduction);
+            for (Ability spell : Ability.values()) {
+                if (spell == Ability.BOLT) continue;
+                int i = spell.ordinal();
+                float floor = duration(spell) * 0.5f;
+                if (cooldowns[i] > floor) {
+                    cooldowns[i] = Math.max(floor, cooldowns[i] - reduction);
+                    flowDelay = 2;
+                }
+            }
         }
         kills++;
         chainTime = 4f;
@@ -301,7 +370,7 @@ public final class RunState {
             if (equipped(upgrade) || coins < price) return false;
             coins -= price;
             levels[upgrade.ordinal()] = 1;
-            if (upgrade == Upgrade.CLOAK || upgrade == Upgrade.JADE || upgrade == Upgrade.ROSE) robe = upgrade;
+            if (upgrade.isRobe()) robe = upgrade;
             else staff = upgrade;
             return true;
         }
@@ -325,8 +394,8 @@ public final class RunState {
                 health = Math.min(maxHealth, health + HEAL);
                 break;
             case FOCUS:
-                maxMana += 20;
-                mana += 20;
+                maxMana += 15;
+                mana += 15;
                 break;
             case WIND:
                 cooldowns[Ability.DASH.ordinal()] *= duration(Ability.DASH) / oldDash;
@@ -334,8 +403,8 @@ public final class RunState {
             case HASTE:
                 // Preserve progress on each spell's newly shortened cooldown.
                 for (Ability spell : Ability.values()) {
-                    float haste = 1f - 0.08f * level(Upgrade.HASTE);
-                    cooldowns[spell.ordinal()] *= haste / (haste + 0.08f);
+                    float haste = 1f - HASTE_PER_RANK * level(Upgrade.HASTE);
+                    cooldowns[spell.ordinal()] *= haste / (haste + HASTE_PER_RANK);
                 }
                 break;
         }
@@ -343,6 +412,11 @@ public final class RunState {
     }
 
     boolean drink(boolean healing) {
+        float delay = healing ? healDelay : manaDelay;
+        if (delay > 0) {
+            notice((healing ? "Health" : "Mana") + " potion ready in " + MathUtils.ceil(delay) + "s");
+            return false;
+        }
         if (healing ? healthPotions == 0 : manaPotions == 0) {
             notice(healing ? "Out of health potions" : "Out of mana potions");
             return false;
@@ -353,9 +427,11 @@ public final class RunState {
         }
         if (healing) {
             healthPotions--;
+            healDelay = HEAL_DELAY;
             health = Math.min(maxHealth, health + HEAL);
         } else {
             manaPotions--;
+            manaDelay = MANA_DELAY;
             mana = Math.min(maxMana, mana + RESTORE);
         }
         return true;
