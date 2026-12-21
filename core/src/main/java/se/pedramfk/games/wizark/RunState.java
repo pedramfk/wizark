@@ -20,9 +20,10 @@ public final class RunState {
     static final int WAVES = STAGES.length;
     static final int HEAL = 30, RESTORE = 60;
     static final float BREAK_SECONDS = 35f;
-    static final int POTION_LIMIT = 3;
+    private static final int BASE_POTION_LIMIT = 3;
     static final float HEAL_DELAY = 6, MANA_DELAY = 3.2f;
     transient String soloCheckpoint, coopCheckpoint;
+    transient Hero savedSoloHero;
     transient int lesson;
     transient boolean tutorial;
     Difficulty difficulty = Difficulty.NORMAL;
@@ -64,8 +65,8 @@ public final class RunState {
             levels = null;
             cooldowns = null;
         }
-        healthPotions = Math.min(healthPotions, POTION_LIMIT);
-        manaPotions = Math.min(manaPotions, POTION_LIMIT);
+        healthPotions = Math.min(healthPotions, potionLimit());
+        manaPotions = Math.min(manaPotions, potionLimit());
         maxMana = 100 + effect(Upgrade.FOCUS);
         mana = Math.min(mana, maxMana);
         if (intermission && mode != Mode.WON) mode = Mode.REST;
@@ -85,6 +86,20 @@ public final class RunState {
 
     GroveArt.Icon[] pack() {
         return level == 2 ? stage().vaultPack() : stage().pack;
+    }
+
+    // Bring only permanent purchases into a duel. Each side starts with fresh timers and potions.
+    static RunState mirrorBuild(Hero selected, RunState saved) {
+        RunState duel = new RunState();
+        duel.hero = selected;
+        if (saved != null && saved.hero == selected) {
+            duel.loadout.copyRanks(saved.loadout);
+            duel.robe = saved.robe;
+            duel.staff = saved.staff;
+            duel.damage = saved.damage;
+            duel.mana = duel.maxMana = saved.maxMana;
+        }
+        return duel;
     }
 
     static RunState partner() {
@@ -170,6 +185,15 @@ public final class RunState {
         return ability.duration(this);
     }
 
+    float channelDuration() {
+        return Ability.CHANNEL_SECONDS + effect(Upgrade.SUSTAIN) / 1000f;
+    }
+
+    void refundBeamCooldown() {
+        float refund = duration(Ability.BEAM) * effect(Upgrade.QUICK_BEAM) / 100f;
+        loadout.start(Ability.BEAM, Math.max(0, cooldown(Ability.BEAM) - refund));
+    }
+
     int cost(Ability ability) {
         return ability.cost(this);
     }
@@ -237,6 +261,10 @@ public final class RunState {
 
     boolean buy(Upgrade upgrade) {
         return loadout.buy(this, upgrade);
+    }
+
+    int potionLimit() {
+        return BASE_POTION_LIMIT + effect(Upgrade.SATCHEL);
     }
 
     boolean drink(boolean healing) {

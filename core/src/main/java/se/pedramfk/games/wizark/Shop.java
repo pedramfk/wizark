@@ -15,7 +15,8 @@ enum Shop {
     WELL("Well", "well", "W", "5dbaf3", 0.61f, Format.GOLD),
     CAMP("Camp", "camp_tent", "T", "83f7d1", 0.9f, Format.OUTFITS),
     SENTINEL("Sentinel", "sentinel", "S", "c59aff", 0.9f, Format.SIGILS),
-    SPIRE("Spire", "spire", "Sp", "fff4d8");
+    SPIRE("Spire", "spire", "Sp", "fff4d8"),
+    FOUNTAIN("Fountain", "fountain", "F", "79edff", 0.75f, Format.GOLD);
 
     enum Format { GOLD, SIGILS, OUTFITS }
 
@@ -54,6 +55,17 @@ enum Shop {
             stock = Collections.unmodifiableList(items);
         }
         return stock;
+    }
+
+    boolean availableTo(Hero hero) {
+        return this != FOUNTAIN || hero == Hero.WIZARD;
+    }
+
+    boolean complete(RunState run) {
+        for (Upgrade item : stock()) {
+            if (run.level(item) < item.maxLevel) return false;
+        }
+        return true;
     }
 
     int pageSize() {

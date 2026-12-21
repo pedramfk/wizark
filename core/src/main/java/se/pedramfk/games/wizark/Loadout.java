@@ -10,6 +10,7 @@ final class Loadout implements Json.Serializable {
 
     int rank(Upgrade item) { return ranks[item.ordinal()]; }
     void own(Upgrade item) { ranks[item.ordinal()] = 1; }
+    void copyRanks(Loadout source) { System.arraycopy(source.ranks, 0, ranks, 0, ranks.length); }
     float remaining(Ability spell) { return timers[spell.ordinal()]; }
     void start(Ability spell, float seconds) { timers[spell.ordinal()] = seconds; }
 

@@ -43,13 +43,14 @@ final class LocalControls {
         Mode mode = battle.run.mode;
         boolean result = mode == Mode.LOST || (mode == Mode.WON && battle.versus);
         for (Fighter fighter : battle.fighters) {
+            if (battle.mirror != null && fighter.index == 1) continue;
             if (mode != Mode.PLAYING && mode != Mode.REST && !result) {
                 fighter.rumble.stop();
                 continue;
             }
             Gamepad input = pad(fighter.index);
             Controller device = input.active ? input.controller : null;
-            if (result && !battle.multiplayer()) {
+            if (result && !battle.twoHumans()) {
                 // Menu input can change here. Keep defeat feedback on the pad that played the run.
                 device = fighter.rumble.controller();
                 if (device != pads[0].controller && device != pads[1].controller) device = null;

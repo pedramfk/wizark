@@ -11,7 +11,8 @@ import java.util.ArrayList;
 final class Tempest {
     static final float WARNING = 0.32f, INTERVAL = 0.36f, FLASH = 0.18f;
     static final float SURGE_WIDTH = 11;
-    private static final float REACH = 315, CHAIN_RANGE = 105;
+    static final float REACH = 315;
+    private static final float CHAIN_RANGE = 105;
     private final Fighter caster;
     private final Battle battle;
     private final RunState run;

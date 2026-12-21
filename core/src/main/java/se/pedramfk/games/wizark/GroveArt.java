@@ -15,7 +15,8 @@ final class GroveArt implements Disposable {
         WALLCHY(50, 44), SWAMPY(48, 40), MORLO(50, 44), TORRO(52, 48),
         BELLMAW(50, 46), HEXFOX(50, 44), ASTRALIS(50, 52), ECLIPSE(60, 60),
         TURRET(28, 32), ARROW(20, 10),
-        CINDERBUG(28, 28), HAWKEYE(34, 32), MENDER(28, 34), RIMEHORN(36, 34);
+        CINDERBUG(28, 28), HAWKEYE(34, 32), MENDER(28, 34), RIMEHORN(36, 34),
+        CHECK(12, 10);
 
         final int width, height;
 
@@ -72,7 +73,7 @@ final class GroveArt implements Disposable {
     }
 
     // Outline, bark, foliage, fire, amethyst, ice, steel, rose, storm, amber.
-    private static final String INK = "#:btTdgGlLroywvpPsaciufFhHxAnN";
+    private static final String INK = "#:btTdgGlLroywvpPsaciufFhHxAnNm";
     private static final int[] COLORS = {
         0x151527ff, 0x32304aff, 0x532e37ff, 0x975143ff, 0xd98957ff,
         0x193842ff, 0x286357ff, 0x50965aff, 0x9acf62ff, 0xdaf990ff,
@@ -81,7 +82,7 @@ final class GroveArt implements Disposable {
         0x2963b8ff, 0x41c7f7ff, 0xbafaffff,
         0x484966ff, 0x818ba6ff, 0xc3d1dcff,
         0x982966ff, 0xf3558aff, 0xffb5c5ff,
-        0x213566ff, 0xad5726ff, 0xe89933ff
+        0x213566ff, 0xad5726ff, 0xe89933ff, 0x83f7d1ff
     };
 
     /** Mirror each layer across the sprite axis. Lift alternating feet or hands on each stride. */
@@ -105,6 +106,19 @@ final class GroveArt implements Disposable {
         int stride = frame == 0 ? 1 : frame == 2 ? -1 : 0;
         int bob = frame % 2;
         switch (icon) {
+            case CHECK:
+                stamp(p, 0, 0, 0, false,
+                        "         ## ",
+                        "        #mm#",
+                        "       #mmm#",
+                        " ##   #mmm# ",
+                        "#mm# #mmm#  ",
+                        "#mmm#mmm#   ",
+                        " #mmmmm#    ",
+                        "  #mmm#     ",
+                        "   #m#      ",
+                        "    #       ");
+                break;
             case BRIAR:
                 layer(p, 4, 19, stride * 2,
                         "  ##btb###",

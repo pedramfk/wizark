@@ -211,7 +211,8 @@ final class GroveHud implements Disposable {
             text(body, hero.style, cx, cy - 11, CREAM);
             text(body, hero.spellNames(), cx, cy + 10, DIM);
             if (selected) plate(cx - 51, cy + 22, 102, 24, INK);
-            text(body, selected ? "Selected" : "Select hero", cx, cy + 33, selected ? MINT : GOLD);
+            String switchHero = gamepad ? "D-pad up/down" : "Q   Change";
+            text(body, selected ? switchHero : "Select hero", cx, cy + 33, selected ? MINT : GOLD);
         }
         difficultySelector(run);
         boolean saved = run.soloCheckpoint != null;
@@ -222,10 +223,16 @@ final class GroveHud implements Disposable {
         menuOption(2, gamepad ? "X" : "L", "Load game",
                 saved ? run.soloCheckpoint : "No checkpoint yet", saved, hover);
         menuOption(3, gamepad ? "L" : "2", "Two players", "Co-op or versus", true, hover);
-        String select = gamepad ? "D-pad up / down    Change solo hero" : "Click a portrait or press Q to change your solo hero.";
-        text(body, run.noticeTime > 0 ? run.notice : select, x, y + 171, run.noticeTime > 0 ? GOLD : CREAM);
-        text(body, gamepad ? "+    Controls" : "Esc    Controls", x - 112, y + 201, MINT);
-        mappingShortcut(x + 103, y + 201);
+        boolean mirrorHover = !gamepad && overMirrorDuel();
+        plate(x - 337, y + 155, 674, 34, mirrorHover ? GOLD : EDGE);
+        plate(x - 335, y + 157, 670, 30, mirrorHover ? HOVER : TILE);
+        key(gamepad ? "B" : "V", x - 293, y + 172, 56);
+        text(heading, "Mirror Duel", x - 190, y + 172, CREAM);
+        String build = run.hero == run.savedSoloHero ? "Saved build" : "Starting build";
+        String mirror = "Face your " + run.hero.label + " copy   /   " + build + "   /   " + run.difficulty.label + " AI";
+        text(body, run.noticeTime > 0 ? run.notice : mirror, x + 84, y + 172, run.noticeTime > 0 ? GOLD : MINT);
+        text(body, gamepad ? "+    Controls" : "Esc    Controls", x - 112, y + 207, MINT);
+        mappingShortcut(x + 103, y + 207);
     }
 
     // Hero cards and menu actions share the same two column centers.
@@ -250,6 +257,11 @@ final class GroveHud implements Disposable {
             if (Math.abs(mouseX() - menuX(i)) <= 166 && Math.abs(mouseY() - menuY(i)) <= 31) return i;
         }
         return -1;
+    }
+
+    boolean overMirrorDuel() {
+        layout();
+        return Math.abs(mouseX() - width / 2) <= 337 && Math.abs(mouseY() - (height / 2 + 172)) <= 17;
     }
 
     private void menuOption(int i, String shortcut, String name, String detail, boolean enabled, int hover) {
@@ -310,7 +322,7 @@ final class GroveHud implements Disposable {
     boolean overMappingShortcut(Mode mode) {
         layout();
         int x = width / 2 + (mode == Mode.READY ? 103 : 0);
-        int y = height / 2 + (mode == Mode.READY ? 201 : 181);
+        int y = height / 2 + (mode == Mode.READY ? 207 : 181);
         return Math.abs(mouseX() - x) <= 88 && Math.abs(mouseY() - y) <= 14;
     }
 
@@ -387,7 +399,7 @@ final class GroveHud implements Disposable {
         if (battle.versus || run.intermission) {
             panel(center - 122, 12, 244, 62);
             if (battle.versus) {
-                text(heading, "Versus", center, 31, GOLD);
+                text(heading, battle.mirror != null ? "Mirror Duel" : "Versus", center, 31, GOLD);
                 String status = battle.countdown > 0 ? "Ready in " + (int) Math.ceil(battle.countdown)
                         : run.time < 1 ? "Fight!" : (int) run.time + "s    /    Last wizard standing";
                 text(body, status, center, 55, CREAM);
@@ -408,7 +420,8 @@ final class GroveHud implements Disposable {
             RunState stats = fighter.run;
             int x = i == 0 ? 12 : width - 252;
             panel(x, 12, 240, 62);
-            text(heading, "P" + (i + 1), x + 30, battle.versus ? 43 : 31, color);
+            String tag = fighterTag(battle, i);
+            text(heading, tag, x + 30, battle.versus ? 43 : 31, color);
             if (stats.lowHealth()) pulse.set(CRITICAL).lerp(CREAM, stats.pulse());
             gauge(x + 54, 24, 76, 13, stats.health / (float) stats.maxHealth, stats.lowHealth() ? pulse : RED);
             gauge(x + 54, 49, 76, 13, stats.mana / stats.maxMana, BLUE);
@@ -418,12 +431,14 @@ final class GroveHud implements Disposable {
                 icon(Icon.COIN, x + 15, 55);
                 text(body, String.valueOf(stats.coins), x + 37, 55, GOLD);
             }
-            key(controls.label(i, Action.HEAL), x + 182, 30, 38);
-            key(controls.label(i, Action.MANA), x + 182, 55, 38);
+            if (battle.mirror == null || i == 0) {
+                key(controls.label(i, Action.HEAL), x + 182, 30, 38);
+                key(controls.label(i, Action.MANA), x + 182, 55, 38);
+            }
             icon(Icon.HEALTH, x + 211, 30);
             icon(Icon.MANA, x + 211, 55);
-            text(body, String.valueOf(stats.healthPotions), x + 226, 30, CREAM);
-            text(body, String.valueOf(stats.manaPotions), x + 226, 55, CREAM);
+            potionCount(x + 226, 30, stats.healthPotions, stats.potionLimit());
+            potionCount(x + 226, 55, stats.manaPotions, stats.potionLimit());
             potionTimer(x + 182, 43, stats.healDelay, RunState.HEAL_DELAY, RED);
             potionTimer(x + 182, 68, stats.manaDelay, RunState.MANA_DELAY, BLUE);
 
@@ -431,21 +446,28 @@ final class GroveHud implements Disposable {
             int tx = screenX(camera, fighter.pos);
             int ty = Math.round(height / 2f - (fighter.pos.y + 44 - camera.position.y) * scale) - 15;
             Vector2 other = battle.other(fighter).pos;
-            if (Math.abs(tx - screenX(camera, other)) < 30 && Math.abs(other.y - fighter.pos.y) * scale < 65) {
+            int half = battle.mirror != null ? 19 : 14;
+            if (Math.abs(tx - screenX(camera, other)) < half * 2 + 2 && Math.abs(other.y - fighter.pos.y) * scale < 65) {
                 tx += (fighter.pos.x < other.x || (fighter.pos.x == other.x && i == 0)) ? -25 : 25;
             }
-            tx = MathUtils.clamp(tx, 15, width - 15);
+            tx = MathUtils.clamp(tx, half + 1, width - half - 1);
             ty = Math.max(87, ty);
-            plate(tx - 14, ty - 10, 28, 20, INK);
-            text(body, "P" + (i + 1), tx, ty, color);
+            plate(tx - half, ty - 10, half * 2, 20, INK);
+            text(body, tag, tx, ty, color);
             rect(tx - 2, ty + 10, 4, 3, color);
             localBar(battle, fighter, controls, color);
         }
     }
 
+    private String fighterTag(Battle battle, int index) {
+        if (battle.mirror != null) return index == 0 ? "You" : "CPU";
+        return index == 0 ? "P1" : "P2";
+    }
+
     private void localBar(Battle battle, Fighter fighter, LocalControls controls, Color color) {
         int i = fighter.index, x = i == 0 ? 12 : width - 378, y = height - 63;
         RunState stats = fighter.run;
+        boolean cpu = battle.mirror != null && i == 1;
         panel(x, y, 366, 53);
         rect(x + 8, y + 9, 3, 35, color);
         if (!fighter.alive()) {
@@ -454,8 +476,13 @@ final class GroveHud implements Disposable {
             return;
         }
         if (stats.intermission) {
-            text(heading, controls.label(i, Action.TRADE) + "   Trade       " + controls.label(i, Action.SUPPLIES)
-                    + "   Supplies", x + 183, y + 16, color);
+            String shortcuts = controls.label(i, Action.TRADE) + "   Trade       " + controls.label(i, Action.SUPPLIES)
+                    + "   Supplies";
+            text(heading, shortcuts, x + 183, y + 16, color);
+            if (Shop.SUPPLIES.complete(stats)) {
+                measure.setText(heading, shortcuts);
+                icon(Icon.CHECK, x + 195 + Math.round(measure.width / 2), y + 16);
+            }
             text(body, stats.sigils + (stats.sigils == 1 ? " sigil       " : " sigils       ") + controls.label(i, Action.NEXT_WAVE) + "   Start wave",
                     x + 183, y + 35, CREAM);
         } else {
@@ -467,18 +494,19 @@ final class GroveHud implements Disposable {
                 boolean low = stats.mana < stats.cost(spell);
                 String label = spell.title(stats);
                 text(body, label, cx, y + 13, cooldown > 0 ? DIM : CREAM);
-                String key = controls.label(i, spell.action);
+                String key = cpu ? (low ? "Low MP" : "Ready") : controls.label(i, spell.action);
                 int tenths = (int) Math.ceil(cooldown * 10);
                 String detail = cooldown > 0 ? tenths / 10 + "." + tenths % 10 + "s" : key;
                 boolean channel = spell == Ability.BEAM && stats.channelTime > 0;
-                float ratio = channel ? stats.channelTime / Ability.CHANNEL_SECONDS : 1 - cooldown / stats.duration(spell);
+                float ratio = channel ? stats.channelTime / stats.channelDuration() : 1 - cooldown / stats.duration(spell);
                 text(body, channel ? Ability.CHANNEL_RATE + " / s" : detail, cx, y + 31, low ? RED : color);
                 rect(cx - barWidth / 2, y + 42, barWidth, 3, INK);
                 rect(cx - barWidth / 2, y + 42, Math.round(barWidth * ratio), 3, channel ? VIOLET : low ? RED : color);
             }
-            text(body, "Jump", x + 319, y + 13, CREAM);
-            text(body, controls.label(i, Action.JUMP), x + 319, y + 31, color);
+            text(body, cpu ? "Mirror" : "Jump", x + 319, y + 13, CREAM);
+            text(body, cpu ? "CPU" : controls.label(i, Action.JUMP), x + 319, y + 31, color);
         }
+        if (cpu) return;
         if (stats.noticeTime > 0 || stats.lowHealth() || stats.frenzy > 0) {
             String notice = stats.noticeTime > 0 ? stats.notice : "Triple shot!";
             if (stats.lowHealth()) notice = "Low health!   " + healHint(stats, controls.label(i, Action.HEAL));
@@ -495,7 +523,15 @@ final class GroveHud implements Disposable {
             int left = x - 263 + 275 * i;
             Color color = i == 0 ? MINT : GOLD;
             RunState stats = battle.fighters[i].run;
-            text(heading, "P" + (i + 1) + "   " + stats.hero.label, left + 122, y - 103, color);
+            text(heading, fighterTag(battle, i) + "   " + stats.hero.label, left + 122, y - 103, color);
+            if (battle.mirror != null && i == 1) {
+                text(heading, "Mirror Duel   /   " + stats.difficulty.label, left + 122, y - 60, GOLD);
+                text(body, "Your copy has the same gear", left + 122, y - 26, CREAM);
+                text(body, "and spell upgrades as you.", left + 122, y - 5, CREAM);
+                text(body, "Win by knocking it out.", left + 122, y + 33, MINT);
+                text(body, "Campaign saves are safe.", left + 122, y + 64, DIM);
+                continue;
+            }
             for (int j = 0; j < Ability.ALL.length; j++) {
                 Ability spell = Ability.ALL[j];
                 hint(left, y - 82 + 116 * j / Ability.ALL.length, controls.label(i, spell.action),
@@ -527,10 +563,12 @@ final class GroveHud implements Disposable {
     private void duelResult(Battle battle) {
         int x = width / 2, y = height / 2;
         panel(x - 220, y - 128, 440, 256);
-        String result = battle.fighters[0].alive() ? "P1 wins!" : battle.fighters[1].alive() ? "P2 wins!" : "Draw!";
+        String result = "Draw!";
+        if (battle.fighters[0].alive()) result = battle.mirror != null ? "You win!" : "P1 wins!";
+        else if (battle.fighters[1].alive()) result = battle.mirror != null ? "You lose!" : "P2 wins!";
         banner(result, x, y - 78);
-        text(heading, "P1    " + battle.run.health + " HP", x - 98, y - 20, MINT);
-        text(heading, "P2    " + battle.fighters[1].run.health + " HP", x + 98, y - 20, GOLD);
+        text(heading, fighterTag(battle, 0) + "    " + battle.run.health + " HP", x - 98, y - 20, MINT);
+        text(heading, fighterTag(battle, 1) + "    " + battle.fighters[1].run.health + " HP", x + 98, y - 20, GOLD);
         rect(x - 182, y + 14, 364, 1, EDGE);
         text(heading, gamepad ? "A    Rematch" : "Enter    Rematch", x, y + 49, CREAM);
         text(body, gamepad ? "-    Main menu" : "H    Main menu", x, y + 89, DIM);
@@ -552,6 +590,7 @@ final class GroveHud implements Disposable {
             if (run.level(upgrade) < upgrade.maxLevel && run.coins >= run.price(upgrade)) canBuy = true;
         }
         text(heading, "Supplies", x + 62, 32, canBuy ? MINT : CREAM);
+        if (Shop.SUPPLIES.complete(run)) icon(Icon.CHECK, x + (gamepad ? 23 : 15), 23);
         text(body, "Damage  " + run.damage, x - 53, 56, DIM);
         String shortcut = gamepad ? pad.label(Action.PAUSE) + "   Pause" : "Esc   Pause";
         if (muted) shortcut = gamepad ? pad.label(Action.MUTE) + "   Unmute" : "M   Unmute";
@@ -703,7 +742,7 @@ final class GroveHud implements Disposable {
             for (LandmarkShops.Site site : shops.sites) {
                 int x = left + Math.round(site.position.x * scaleX);
                 int y = top + MAP_HEIGHT - Math.round(site.position.y * scaleY);
-                shopMarker(site.shop, x, y);
+                shopMarker(site.shop, x, y, battle.shopComplete(site.shop));
             }
             if (shops.gate != null) {
                 gateMarker(left + Math.round(shops.gate.x * scaleX),
@@ -726,7 +765,7 @@ final class GroveHud implements Disposable {
                 for (Shop shop : shops.legend) {
                     int x = left + (index % 2) * 80;
                     int y = row + 22 + index / 2 * spacing;
-                    shopMarker(shop, x + 3, y);
+                    shopMarker(shop, x + 3, y, battle.shopComplete(shop));
                     text(body, shop.title, x + 41, y, CREAM);
                     index++;
                 }
@@ -778,9 +817,10 @@ final class GroveHud implements Disposable {
         rect(x - 2, y - 3, 4, 7, INK);
     }
 
-    private void shopMarker(Shop shop, int x, int y) {
+    private void shopMarker(Shop shop, int x, int y, boolean complete) {
         plate(x - 8, y - 8, 16, 16, INK);
         text(body, shop.marker, x, y, shop.markerColor);
+        if (complete) icon(Icon.CHECK, x - 8, y - 6);
     }
 
     private void keyMarker(int x, int y) {
@@ -870,15 +910,15 @@ final class GroveHud implements Disposable {
             text(body, channeling ? Ability.CHANNEL_RATE + " / s" : detail, caption, y + 33,
                     channeling ? MINT : cooldown > 0 ? GOLD : low ? RED : BLUE);
             rect(left + 6, y + 45, barWidth, 3, INK);
-            float ratio = channeling ? run.channelTime / Ability.CHANNEL_SECONDS : 1 - cooldown / run.duration(spell);
+            float ratio = channeling ? run.channelTime / run.channelDuration() : 1 - cooldown / run.duration(spell);
             rect(left + 6, y + 45, Math.round(barWidth * MathUtils.clamp(ratio, 0, 1)), 3, channeling ? VIOLET : low ? RED : MINT);
         }
         rect(x + 449, y + 11, 1, 34, EDGE);
         key(gamepad ? pad.label(Action.JUMP) : "Space", x + 488, y + 28, 54);
         text(body, "Jump", x + 540, y + 28, run.has(Upgrade.LEAP) ? VIOLET : CREAM);
         rect(x + 567, y + 11, 1, 34, EDGE);
-        potion(x + 589, y + 28, gamepad ? pad.label(Action.HEAL) : "1", Icon.HEALTH, run.healthPotions);
-        potion(x + 657, y + 28, gamepad ? pad.label(Action.MANA) : "2", Icon.MANA, run.manaPotions);
+        potion(x + 589, y + 28, gamepad ? pad.label(Action.HEAL) : "1", Icon.HEALTH, run.healthPotions, run.potionLimit());
+        potion(x + 657, y + 28, gamepad ? pad.label(Action.MANA) : "2", Icon.MANA, run.manaPotions, run.potionLimit());
         potionTimer(x + 607, y + 44, run.healDelay, RunState.HEAL_DELAY, RED);
         potionTimer(x + 675, y + 44, run.manaDelay, RunState.MANA_DELAY, BLUE);
     }
@@ -895,10 +935,14 @@ final class GroveHud implements Disposable {
         rect(x - 26, y, Math.round(52 * (1 - remaining / duration)), 3, color);
     }
 
-    private void potion(int x, int y, String shortcut, Icon icon, int count) {
+    private void potion(int x, int y, String shortcut, Icon icon, int count, int limit) {
         key(shortcut, x, y, gamepad ? 36 : 22);
         icon(icon, x + 26, y);
-        text(body, String.valueOf(count), x + 44, y, count == RunState.POTION_LIMIT ? MINT : count > 0 ? CREAM : DIM);
+        potionCount(x + 44, y, count, limit);
+    }
+
+    private void potionCount(int x, int y, int count, int limit) {
+        text(body, String.valueOf(count), x, y, count == limit ? MINT : count > 0 ? CREAM : DIM);
     }
 
     private int cardX(int index) {
@@ -949,6 +993,11 @@ final class GroveHud implements Disposable {
         if (buyer > 0) context = "P" + buyer + " shopping    /    " + context;
         text(body, context, x, y - 186 - extra, buyer == 2 ? GOLD : MINT);
         banner(run.shop.title, x, y - 151 - extra);
+        boolean complete = run.shop.complete(run);
+        if (complete) {
+            measure.setText(title, run.shop.title);
+            icon(Icon.CHECK, x + Math.round(measure.width / 2) + 14, y - 151 - extra);
+        }
         int stats = y - 108 - extra;
         if (run.shop.format == Shop.Format.SIGILS) {
             text(body, "Earn one sigil every five waves", x - 82, stats, CREAM);
@@ -959,6 +1008,8 @@ final class GroveHud implements Disposable {
                 text(heading, "Robes", x - 209, stats, MINT);
                 text(heading, "Staffs", x + 53, stats, MINT);
                 outfit(run, selected, x + 256, y);
+            } else if (run.shop == Shop.FOUNTAIN && !run.has(Upgrade.CHANNEL)) {
+                text(body, "Sustain needs Sunray from Sentinel", x - 60, stats, CREAM);
             } else {
                 text(body, "Damage   " + run.damage, x - 195, stats, CREAM);
                 text(body, "HP   " + run.health + " / " + run.maxHealth, x - 67, stats, CREAM);
@@ -978,7 +1029,8 @@ final class GroveHud implements Disposable {
             help = "Page " + (1 + firstCard / run.shop.pageSize()) + " / " + pages
                     + (gamepad ? "    Scroll with D-pad    A to " : "    Left / right    Click to ") + action;
         }
-        text(body, run.noticeTime > 0 ? run.notice : help, x, y + 145 + extra, CREAM);
+        if (complete) help = camp ? "All outfits owned. Select a robe or staff to equip it." : "All upgrades purchased";
+        text(body, run.noticeTime > 0 ? run.notice : help, x, y + 145 + extra, complete ? MINT : CREAM);
         text(heading, gamepad ? "B    Leave shop" : "Enter    Leave shop", x, y + 179 + extra, MINT);
     }
 
@@ -1068,7 +1120,9 @@ final class GroveHud implements Disposable {
         hint(x - 265, y + 38, binding(Ability.DASH), tempest ? "Surge through foes" : "Dash along movement");
         hint(x - 265, y + 78, gamepad ? pad.label(Action.JUMP) : "Space", "Jump to dodge");
         hint(x + 12, y - 82, binding(Ability.SLAM), tempest ? "Nova stuns ahead" : "Slam and stun");
-        hint(x + 12, y - 42, binding(Ability.BEAM), tempest ? "Storm strikes 3 times" : run.has(Upgrade.CHANNEL) ? "Stand still, hold and aim" : "Piercing beam");
+        String beamHint = run.has(Upgrade.CHANNEL) ? "Stand still, hold and aim" : "Piercing beam";
+        if (run.has(Upgrade.QUICK_BEAM)) beamHint = run.has(Upgrade.CHANNEL) ? "Tap on move, hold to aim" : "Tap while moving";
+        hint(x + 12, y - 42, binding(Ability.BEAM), tempest ? "Storm strikes 3 times" : beamHint);
         hint(x + 12, y - 2, gamepad ? pad.labels(Action.HEAL, Action.MANA) : "1 / 2", "Health / mana potion");
         hint(x + 12, y + 38, gamepad ? pad.label(Action.SUPPLIES) : "B", "Buy supplies anywhere");
         hint(x + 12, y + 78, gamepad ? pad.label(Action.MUTE) : "M", muted ? "Unmute sound" : "Mute sound");
@@ -1153,7 +1207,7 @@ final class GroveHud implements Disposable {
 
     private void icon(Icon icon, int x, int y) {
         TextureRegion region = art.get(icon, clock);
-        batch.setColor(Color.WHITE);
+        batch.setColor(1, 1, 1, opacity);
         batch.draw(region, x - region.getRegionWidth() / 2, height - y - region.getRegionHeight() / 2);
     }
 

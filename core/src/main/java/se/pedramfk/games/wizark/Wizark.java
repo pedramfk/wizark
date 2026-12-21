@@ -36,7 +36,7 @@ import java.util.List;
 
 public class Wizark extends ApplicationAdapter {
 
-    private enum GameType { SOLO, TUTORIAL, COOP, VERSUS }
+    private enum GameType { SOLO, TUTORIAL, COOP, VERSUS, MIRROR }
 
     private static final String MAP_PATH = "tiles/maps/level-1.tmx";
     private static final String VAULT_PATH = "tiles/maps/level-2.tmx";
@@ -86,16 +86,19 @@ public class Wizark extends ApplicationAdapter {
     private void title() {
 
         loadWorld(GameType.SOLO, null);
-        battle.run.soloCheckpoint = save.summary(false);
+        GroveSave.Checkpoint solo = save.read(false);
+        battle.run.soloCheckpoint = GroveSave.summary(solo);
+        battle.run.savedSoloHero = solo == null ? null : solo.run.hero;
         battle.run.coopCheckpoint = save.summary(true);
 
     }
 
     private void loadWorld(GameType type, GroveSave.Checkpoint saved) {
 
-        boolean versus = type == GameType.VERSUS;
+        boolean mirror = type == GameType.MIRROR;
+        boolean versus = type == GameType.VERSUS || mirror;
         boolean local = type == GameType.COOP || versus;
-        if (local) controls.startLocalPlay();
+        if (local && !mirror) controls.startLocalPlay();
         String path = versus || type == GameType.TUTORIAL ? TUTORIAL_PATH
                 : saved != null && saved.run.level == 2 ? VAULT_PATH : MAP_PATH;
 
@@ -119,20 +122,32 @@ public class Wizark extends ApplicationAdapter {
         if (saved != null || versus) collisions.refreshProps();
 
         paths = new GrovePaths(collisions);
-        RunState run = saved == null ? new RunState() : saved.run;
-        if (saved == null && (type == GameType.SOLO || type == GameType.COOP)) {
+        RunState run;
+        RunState partner = null;
+        if (saved != null) {
+            run = saved.run;
+            partner = saved.partner;
+        } else if (mirror) {
+            GroveSave.Checkpoint solo = save.read(false);
+            Hero selected = save.newSoloHero();
+            run = RunState.mirrorBuild(selected, solo == null ? null : solo.run);
             run.difficulty = save.newGameDifficulty();
-        }
-        RunState partner = local ? (saved == null ? RunState.partner() : saved.partner) : null;
-        if (saved == null) {
+            partner = RunState.mirrorBuild(selected, run);
+        } else {
+            run = new RunState();
+            if (type == GameType.SOLO || type == GameType.COOP) run.difficulty = save.newGameDifficulty();
             run.hero = local ? controls.heroes[0] : save.newSoloHero();
-            if (local) partner.hero = controls.heroes[1];
+            if (local) {
+                partner = RunState.partner();
+                partner.hero = controls.heroes[1];
+            }
         }
         players = new Player[local ? 2 : 1];
         players[0] = new Player(map, collisions, run.robe, run.staff, run.hero);
         if (local) players[1] = new Player(map, collisions, partner.robe, partner.staff, partner.hero);
         hud = new GroveHud(art, shops, collisions);
         battle = new Battle(collisions, paths, sound, players[0].getX(), players[0].getY(), run, partner, versus);
+        if (mirror) battle.mirror = new MirrorOpponent();
         battle.treasure = treasure;
         if (saved != null) battle.otherLevelProps = saved.otherLevelProps;
         if (saved != null && saved.position == null) {
@@ -234,7 +249,7 @@ public class Wizark extends ApplicationAdapter {
 
         RunState run = battle.run;
         int choices = run.mode == Mode.SHOP ? battle.fighters[battle.shopper].run.shop.stock().size() : 0;
-        controls.poll(battle.multiplayer(), choices);
+        controls.poll(battle.twoHumans(), choices);
         pad = controls.menu;
         if (controls.disconnected && (run.mode == Mode.PLAYING || run.mode == Mode.REST || run.mode == Mode.SHOP)) {
             if (run.mode == Mode.SHOP) battle.closeShop();
@@ -270,7 +285,7 @@ public class Wizark extends ApplicationAdapter {
         switch (run.mode) {
             case WON:
                 if (menu) title();
-                else if (confirm && battle.versus) loadWorld(GameType.VERSUS, null);
+                else if (confirm && battle.versus) loadWorld(battle.mirror != null ? GameType.MIRROR : GameType.VERSUS, null);
                 else if (confirm) {
                     run.mode = Mode.REST;
                     battle.celebration = 2;
@@ -354,6 +369,7 @@ public class Wizark extends ApplicationAdapter {
     }
 
     private boolean anyPressed(Action action) {
+        if (!battle.twoHumans()) return controls.pad(0).pressed(action);
         for (Fighter fighter : battle.fighters) {
             if (controls.pad(fighter.index).pressed(action)) return true;
         }
@@ -386,6 +402,10 @@ public class Wizark extends ApplicationAdapter {
                     continue;
                 }
                 shop = site.shop;
+                if (!shop.availableTo(fighter.run.hero)) {
+                    fighter.run.notice("Fountain upgrades are for the Wizard's Beam");
+                    continue;
+                }
             } else continue;
             controls.pad(fighter.index).selectedUpgrade = 0;
             battle.openShop(fighter, shop);
@@ -398,38 +418,44 @@ public class Wizark extends ApplicationAdapter {
         int i = fighter.index;
         Player player = players[i];
         RunState run = fighter.run;
+        MirrorOpponent cpu = i == 1 ? battle.mirror : null;
+        if (cpu != null) cpu.update(battle, player.casting() || player.jumping());
         Gamepad device = controls.pad(i);
-        boolean holdBeam = controls.held(i, Ability.BEAM);
+        boolean holdBeam = cpu != null ? cpu.holdBeam : controls.held(i, Ability.BEAM);
         player.channel(run.channelTime > 0 && holdBeam, fighter.rayDirection);
         Vector2 movement = device.active ? device.move : null;
         Vector2 aim = device.aim;
-        if (i == 1 && !device.connected()) {
+        if (cpu != null) {
+            movement = cpu.move;
+            aim = cpu.aim;
+        } else if (i == 1 && !device.connected()) {
             controls.arrowKeys(battle, fighter);
             movement = controls.arrows;
             aim = controls.autoAim;
         }
-        player.update(dt, camera, movement, aim, run.speedMultiplier(), !battle.multiplayer());
+        player.update(dt, camera, movement, aim, run.speedMultiplier(), !battle.twoHumans());
         // Only deliberate controller aim steers Sunray. The move stick still supplies ordinary fallback aim.
-        Vector2 beamAim = device.active && !device.aiming ? Vector2.Zero : player.getAim();
+        Vector2 beamAim = cpu == null && device.active && !device.aiming ? Vector2.Zero : player.getAim();
         fighter.moveHero(player.getX(), player.getY(), player.dashing(), beamAim, holdBeam);
-        boolean heal = controls.pressed(i, Action.HEAL);
-        boolean restore = controls.pressed(i, Action.MANA);
+        boolean heal = cpu != null ? cpu.heal : controls.pressed(i, Action.HEAL);
+        boolean restore = cpu != null ? cpu.restore : controls.pressed(i, Action.MANA);
         boolean drank = (heal || restore) && run.drink(heal);
         if (drank) {
             sound.play(Cue.POTION);
             if (run.tutorial && run.lesson == 6 && !heal) run.lesson++;
         }
         boolean locked = player.casting() || player.jumping();
-        Ability spell = fighter.nextSpell(controls.requestedSpell(i), locked, dt);
-        if (!locked && controls.pressed(i, Action.JUMP)) {
+        Ability spell = fighter.nextSpell(cpu != null ? cpu.spell : controls.requestedSpell(i), locked, dt);
+        if (!locked && (cpu != null ? cpu.jump : controls.pressed(i, Action.JUMP))) {
             player.jump(run.has(Upgrade.LEAP));
             if (run.tutorial && run.lesson == 5) run.lesson++;
             sound.play(Cue.JUMP);
         } else if (spell != null && (!run.intermission || spell == Ability.DASH)) {
             boolean continuingStrike = spell == Ability.BEAM && (player.striking()
-                    || (run.cooldown(Ability.BOLT) > 0 && controls.held(i, Ability.BOLT)));
+                    || (cpu == null && run.cooldown(Ability.BOLT) > 0 && controls.held(i, Ability.BOLT)));
             if (fighter.cast(spell, player.getAim(), continuingStrike)) {
-                player.cast(spell, spell == Ability.BEAM ? fighter.rayDirection : player.getAim());
+                player.cast(spell, spell == Ability.BEAM ? fighter.rayDirection : player.getAim(),
+                        run.has(Upgrade.QUICK_BEAM));
             }
         }
         fighter.dodging = player.evading();
@@ -505,7 +531,9 @@ public class Wizark extends ApplicationAdapter {
             return;
         }
         int clicked = click ? hud.hoveredMenuOption() : -1;
-        if (pressed(Keys.NUM_2) || pad.pressed(Button.L) || clicked == 3) {
+        if (pressed(Keys.V) || pad.pressed(Button.B) || (click && hud.overMirrorDuel())) {
+            loadWorld(GameType.MIRROR, null);
+        } else if (pressed(Keys.NUM_2) || pad.pressed(Button.L) || clicked == 3) {
             battle.run.mode = Mode.LOCAL;
             battle.run.noticeTime = 0;
         } else if (pressed(Keys.T) || pad.pressed(Button.Y) || pad.pressed(Button.ZR) || clicked == 1) {

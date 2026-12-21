@@ -154,6 +154,7 @@ final class Battle {
     final GroveSound sound;
     final Fighter[] fighters;
     final boolean versus;
+    MirrorOpponent mirror;
     float shake, celebration, countdown;
     int shopper;
     private final Vector2 step = new Vector2(), force = new Vector2();
@@ -181,7 +182,7 @@ final class Battle {
         if (versus) {
             run.mode = Mode.PLAYING;
             countdown = 2;
-            for (Fighter f : fighters) f.run.health = f.run.maxHealth = 120;
+            for (Fighter f : fighters) f.run.health = f.run.maxHealth = 120 + f.run.effect(Upgrade.HEART);
         } else if (!run.intermission && !run.tutorial) {
             run.remaining = run.pack().length + 1;
         }
@@ -189,6 +190,10 @@ final class Battle {
 
     boolean multiplayer() {
         return fighters.length == 2;
+    }
+
+    boolean twoHumans() {
+        return multiplayer() && mirror == null;
     }
 
     Fighter other(Fighter fighter) {
@@ -199,6 +204,16 @@ final class Battle {
         if (!multiplayer()) return fighters[0];
         Fighter a = fighters[0], b = fighters[1];
         return !a.alive() || (b.alive() && point.dst2(b.pos) < point.dst2(a.pos)) ? b : a;
+    }
+
+    boolean shopComplete(Shop shop) {
+        boolean eligible = false;
+        for (Fighter fighter : fighters) {
+            if (!shop.availableTo(fighter.run.hero)) continue;
+            if (!shop.complete(fighter.run)) return false;
+            eligible = true;
+        }
+        return eligible;
     }
 
     void openShop(Fighter visitor, Shop shop) {
@@ -241,7 +256,7 @@ final class Battle {
         eruptionTarget = 0;
         celebration = 0;
         popups.clear();
-        if (treasure != null) treasure.stockBarrels(this);
+        if (treasure != null) treasure.stockWave(this);
         for (Fighter fighter : fighters) {
             drops.add(new Drop(MANA, findSpot(fighter, 110, 180)));
             if (run.wave <= 5) drops.add(new Drop(MANA, findSpot(fighter, 180, 240)));
@@ -344,7 +359,7 @@ final class Battle {
         run.tutorial = true;
         run.remaining = 0;
         run.mode = Mode.PLAYING;
-        run.manaPotions = RunState.POTION_LIMIT;
+        run.manaPotions = run.potionLimit();
         for (int i = 0; i < 3; i++) summonMinion(fighters[0], BRIAR);
     }
 
@@ -404,7 +419,7 @@ final class Battle {
             moveShots(dt);
             if (!fighters[0].alive() || !fighters[1].alive()) {
                 run.mode = Mode.WON;
-                sound.play(Cue.WIN);
+                sound.play(mirror != null && fighters[1].alive() ? Cue.LOSE : Cue.WIN);
             }
             return;
         }
@@ -635,8 +650,8 @@ final class Battle {
             for (Fighter fighter : fighters) {
                 RunState stats = fighter.run;
                 if (!fighter.alive()) continue;
-                if (drop.kind == MANA && stats.manaPotions >= RunState.POTION_LIMIT) continue;
-                if (drop.kind == HEALTH && stats.healthPotions >= RunState.POTION_LIMIT) continue;
+                if (drop.kind == MANA && stats.manaPotions >= stats.potionLimit()) continue;
+                if (drop.kind == HEALTH && stats.healthPotions >= stats.potionLimit()) continue;
                 float gap = drop.pos.dst(fighter.pos);
                 if (gap <= distance) {
                     collector = fighter;
@@ -680,7 +695,6 @@ final class Battle {
             stats.intermission = true;
             stats.restTime = RunState.BREAK_SECONDS;
         }
-        if (treasure != null) treasure.reroll(this);
         if (run.wave >= RunState.WAVES) {
             run.mode = Mode.WON;
             sound.play(Cue.WIN);

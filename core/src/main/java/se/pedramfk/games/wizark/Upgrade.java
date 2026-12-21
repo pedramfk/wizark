@@ -45,9 +45,15 @@ public enum Upgrade {
     WIND(WELL, Icon.SPARK, "Windstep", "# MP dash, faster recharge", 36, 13, 11, 9),
 
     CONDUIT(SPIRE, Icon.MANA, "Conduit", "Beam costs # MP", 100, 36, 30, 24),
-    SHOCKWAVE(SPIRE, Icon.EMBER, "Shockwave", "+# slam radius", 100, 15, 30, 50),
+    //SHOCKWAVE(SPIRE, Icon.EMBER, "Shockwave", "+# slam radius", 100, 15, 30, 50),
     FROST_BEAM(SPIRE, Icon.SHARD, "Frost Beam", "Slow enemies by #% for 2s", 100, 20, 35, 50),
     AFTERGLOW(SPIRE, Icon.SPARK, "Afterglow", "Immune for #ms after Dash", 100, 150, 250, 350),
+    SATCHEL(SPIRE, Icon.HEALTH, "Satchel", "Carry +# of each potion", 100, 1, 2, 3),
+
+    REACH(FOUNTAIN, Icon.BOLT, "Reach", "+# quick beam range", 75, 60, 120, 180),
+    SUSTAIN(FOUNTAIN, Icon.MANA, "Sustain", "+# ms Sunray duration", 75, 400, 800, 1200),
+    QUICK_BEAM(FOUNTAIN, Icon.SPARK, "Quick Beam", "Move on tap, -#% Beam CD", 75, 20, 35, 50),
+    FLARE(FOUNTAIN, Icon.EMBER, "Flare", "+#% quick beam damage", 75, 20, 40, 60),
 
     CHANNEL(SENTINEL, Icon.BOLT, "Sunray", "Hold {beam} to steer, " + Ability.CHANNEL_RATE + " MP/s", 1, 25, 50, 75),
     QUAKE(SENTINEL, Icon.EMBER, "Quake", "Wider, stronger slam + stun", 1, 22, 44, 66),

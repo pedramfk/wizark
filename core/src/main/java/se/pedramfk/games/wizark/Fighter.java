@@ -80,6 +80,7 @@ final class Fighter {
         }
         dashing = dash;
         beamHeld = holdBeam;
+        if (charging == Ability.BEAM && run.has(Upgrade.QUICK_BEAM)) spellOrigin.set(pos);
         aimTarget.set(aim);
         if (run.tutorial && run.lesson == 0 && !dashStart.epsilonEquals(pos, 0.01f)) run.lesson++;
     }
@@ -162,8 +163,12 @@ final class Fighter {
             tempest.aimStorm(rayDirection);
             return;
         }
-        beamEnd.set(pos).mulAdd(rayDirection, BEAM_LENGTH);
         beamTime = 0;
+    }
+
+    private void updateBeamEnd() {
+        float length = BEAM_LENGTH + (sunrayBeam ? 0 : run.effect(Upgrade.REACH));
+        beamEnd.set(spellOrigin).mulAdd(rayDirection, length);
     }
 
     private void fire(Vector2 aim, float angle, int damage) {
@@ -175,7 +180,8 @@ final class Fighter {
     }
 
     float slamRadius() {
-        return (tempest == null ? SLAM_RADIUS : 82) + run.effect(Upgrade.QUAKE) + run.effect(Upgrade.SHOCKWAVE);
+        //return (tempest == null ? SLAM_RADIUS : 82) + run.effect(Upgrade.QUAKE) + run.effect(Upgrade.SHOCKWAVE);
+        return (tempest == null ? SLAM_RADIUS : 82) + run.effect(Upgrade.QUAKE);
     }
 
     float strikeRadius() {
@@ -199,15 +205,19 @@ final class Fighter {
             return;
         }
         sunrayBeam = run.has(Upgrade.CHANNEL) && beamHeld;
+        updateBeamEnd();
+        float damage = run.damage * 4 * (1 + run.effect(Upgrade.PRISM) / 100f);
         if (sunrayBeam) {
-            run.channelTime = Ability.CHANNEL_SECONDS;
+            run.channelTime = run.channelDuration();
             rayTick = Ability.CHANNEL_INTERVAL;
             battle.shake = Math.max(battle.shake, 4.2f);
             rumble.pulse(0.36f, 0.15f);
         } else {
+            damage *= 1 + run.effect(Upgrade.FLARE) / 100f;
+            run.refundBeamCooldown();
             battle.sound.play(Cue.BEAM);
         }
-        fireBeam(Math.round(run.damage * 4 * (1 + run.effect(Upgrade.PRISM) / 100f)));
+        fireBeam(Math.round(damage));
     }
 
     private void channel(float dt) {
@@ -222,7 +232,7 @@ final class Fighter {
             float angle = MathUtils.atan2(rayDirection.crs(aimTarget), rayDirection.dot(aimTarget)) * MathUtils.radiansToDegrees;
             float limit = CHANNEL_TURN_SPEED * dt;
             rayDirection.rotateDeg(MathUtils.clamp(angle, -limit, limit));
-            beamEnd.set(spellOrigin).mulAdd(rayDirection, BEAM_LENGTH);
+            updateBeamEnd();
         }
         if ((rayTick -= dt) > 0) return;
         if (run.mana < Ability.CHANNEL_DRAIN) {

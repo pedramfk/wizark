@@ -67,7 +67,7 @@ public final class Player {
     private float jumpDuration;
     private boolean movingToTarget;
     private boolean moving;
-    private boolean vaultAvailable, channeling;
+    private boolean vaultAvailable, channeling, mobileBeam;
     private final Vector2 fallOffset = new Vector2();
     private Upgrade robe = Upgrade.CLOAK, staff = Upgrade.STAFF;
     private TextureRegion[][] activeActionFrames;
@@ -194,7 +194,7 @@ public final class Player {
             }
         }
 
-        if (casting()) {
+        if (rooted()) {
             locomotionTime = 0;
             return;
         }
@@ -218,6 +218,7 @@ public final class Player {
 
         float distance = PLAYER_SPEED * speedMultiplier * delta;
         float fromX = position.x, fromY = position.y;
+        int castFacing = facing;
         if (movement.len2() > 0f) {
             movingToTarget = false;
             setFacing(movement.x, movement.y);
@@ -234,7 +235,8 @@ public final class Player {
         }
         // Use the movement that survived collisions, including sliding along walls.
         movement.set(position.x - fromX, position.y - fromY);
-        if (striking()) setFacing(aim.x, aim.y);
+        if (activeActionFrames == beamFrames) facing = castFacing;
+        else if (striking()) setFacing(aim.x, aim.y);
         else if (moving) setFacing(movement.x, movement.y);
 
         if (wasMoving == moving) {
@@ -297,6 +299,11 @@ public final class Player {
         return activeActionFrames != null && !jumping() && activeActionFrames != strikeFrames;
     }
 
+    // Keep the cast animation and input lock while a Quick Beam tap moves freely.
+    private boolean rooted() {
+        return casting() && (activeActionFrames != beamFrames || !mobileBeam || channeling);
+    }
+
     private boolean move(Vector2 delta) {
         float startX = position.x, startY = position.y;
         if (vaultAvailable && jumping() && evading() && collisions.jumpDown(position, delta)) {
@@ -322,8 +329,9 @@ public final class Player {
         return activeActionFrames == dashFrames;
     }
 
-    public void cast(Ability spell, Vector2 direction) {
+    public void cast(Ability spell, Vector2 direction, boolean quickBeam) {
         setFacing(direction.x, direction.y);
+        mobileBeam = quickBeam && hero == Hero.WIZARD;
         switch (spell.animation) {
             case STRIKE: startAction(strikeFrames); break;
             case DASH: startAction(dashFrames); break;
@@ -390,7 +398,7 @@ public final class Player {
             setFacing(dashDirection.x, dashDirection.y);
             actionTime = DASH_MOVE_START_FRAME * ACTION_FRAME_DURATION;
         }
-        if (casting()) {
+        if (rooted()) {
             movingToTarget = false;
             moving = false;
         }

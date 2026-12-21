@@ -14,6 +14,14 @@ On the title screen, choose **New game** with Enter or A, **Tutorial** with T or
 
 Click **Wizard** or **Tempest** on the title screen, press **Q**, or use **up/down** on the keyboard or D-pad. **New game** and **Tutorial** use your selection. Leaving practice starts wave 1 with the same hero. The game remembers your choice separately from multiplayer. **Load game** restores the hero shown beside the saved wave.
 
+### Mirror Duel
+
+Select a solo hero, then click **Mirror Duel**, press **V**, or press **B** on your controller. You control the mint **You** fighter with your usual solo controls. The gold **CPU** fighter uses the same hero, upgrades and outfit. If your solo checkpoint matches the selected hero, both fighters use that build. Otherwise both use the starting build.
+
+Each fighter starts with 120 HP plus Heart bonuses, full mana, ready spells and one potion of each type. Difficulty affects the copy’s reaction time, aim, strafing speed and attack frequency. You have a moment to move before its first attack. After it dodges, try a follow-up shot before it can dodge again.
+
+Knock out your copy to win. Press Enter or A to rematch, or H or Minus to return to the title. Mirror Duel leaves both campaign saves untouched.
+
 ### Difficulty
 
 Choose a difficulty on the title screen or in **Two players** before starting a new campaign. Click a setting or use the left and right arrow keys or D-pad. Wizark remembers your choice for new games. Loading a checkpoint restores that run’s difficulty, shown beside the wave number and in the pause menu. Older saves use Normal.
@@ -47,7 +55,7 @@ Choose **Wizard** or **Tempest** independently before starting co-op or versus. 
 | Slam | Nova | Stun enemies and clear shots in a smaller circle ahead of you. Aim toward incoming fire. |
 | Beam | Storm | Mark the ground under the first enemy in your aim lane. Three lightning strikes hit that spot. Move out of the ring to escape. |
 
-Both heroes use the same controls and mana costs. In solo and co-op, Tempest’s Storm benefits from Beam upgrades. Sentinel offers Deluge for extra Storm damage in the Sunray slot. Hail adds a slow in the Frost Beam slot. Nova benefits from Slam upgrades.
+Both heroes use the same controls and mana costs. In solo and co-op, Tempest’s Storm benefits from Beam upgrades at the Bazaar and Spire. Sentinel offers Deluge for extra Storm damage in the Sunray slot. Hail adds a slow in the Frost Beam slot. Nova benefits from Slam upgrades.
 
 **Co-op** covers all 30 waves and endless play. Both heroes earn gold and sigils, then spend them separately. Only the player who opens a shop can buy from it. Potions go to the player who picks them up. Spells pass through teammates, but exploding barrels can hurt both of you. Stand inside a fallen teammate's ring for 1.6 seconds to revive them. Clearing a wave revives them too. The run ends when both heroes fall.
 
@@ -82,9 +90,9 @@ The shared camera zooms out as you separate. P1 has a mint marker and P2 has a g
 | M | Toggle sound |
 | V while paused | Toggle camera shake |
 
-### Nintendo Switch Pro Controller over USB
+### Nintendo Switch Pro Controller
 
-Connect the controller with a USB data cable before launch or while playing. Press **A** to start. The HUD follows the last input device used. If the active controller disconnects during combat, the game pauses.
+Connect the controller via USB or bluetooth before launch or while playing. Press **A** to start. The HUD follows the last input device used. If the active controller disconnects during combat, the game pauses.
 
 Open **Button mapping** from the title or pause screen with **R** on the controller, **C** on the keyboard, or a click. Select an action and press the button, trigger, or stick click you want to use. The two actions swap if that button is already assigned. Changes save automatically across runs. Press **Y** or **Delete** in the mapping screen to restore defaults. Menus keep their standard controls.
 
@@ -126,25 +134,30 @@ Bosses enrage at half health. Beating one collects leftover coins and awards bon
 
 Power has six ranks. Heart, Focus and Haste each have four. Prices rise with each rank. You can also venture out to the landmarks during a wave.
 
+A mint checkmark means you own every rank or outfit in a shop. In co-op, the minimap and distant signs show a check when everyone who can shop there has finished. The trade prompt and shop menu show individual progress.
+
 | Landmark | Upgrades |
 | --- | --- |
 | Cottage | Three ranks each of Aegis, Lifebloom, Oakskin and Phoenix improve shield recharge, healing, armor and revival health. |
 | Bazaar | Upgrade beam width and damage, add side bolts, strengthen every fourth strike or finish weakened enemies faster. Each has three ranks. |
 | Either well | Bloodlust grants 15%, 30% or 50% speed for four seconds on kills. Echo, Flow and Windstep also have three ranks. |
-| Spire | Conduit cuts the initial Beam cost to 36, 30 or 24 MP. Shockwave adds to Quake’s Slam radius. Frost Beam slows enemies for two seconds, with half the slow against bosses. Afterglow grants 150, 250 or 350 ms of immunity after Dash or Surge. A gold ring shows when you’re protected. |
+| Fountain | For the Wizard’s quick beams, Reach adds 60, 120 or 180 pixels of range and Flare adds 20%, 40% or 60% damage. Quick Beam lets you move while casting them and cuts their cooldown by 20%, 35% or 50%. Sustain adds 0.4, 0.8 or 1.2 seconds to Sunray. |
+| Spire | Satchel lets you carry 4, 5 or 6 of each potion. Conduit cuts the initial Beam cost to 36, 30 or 24 MP. Frost Beam slows enemies for two seconds, with half the slow against bosses. Afterglow grants 150, 250 or 350 ms of immunity after Dash or Surge. A gold ring shows when you’re protected. |
 | Camp tent | Buy robes and staff skins independently. Re-equip owned items for free during the run. |
 | Sentinel | Spend one sigil earned every five victories on Sunray, Quake, Impact, Comet or Vault. Unspent sigils carry over. |
 
-Sunray roots you for up to 2.4 seconds while you steer the beam. It costs 42 MP before Conduit to cast and another 35 MP per second while held. Release to stop. Quake enlarges and strengthens Slam, Impact stuns enemies in your dash path, and Comet increases strike radius and mana cost. With Vault, jump and move from the high side of a bank toward clear lower ground. Water and obstacles block the landing.
+Tap Beam to fire a quick beam. Reach, Flare and Quick Beam work independently, even before you unlock Sunray at Sentinel. Once unlocked, holding Beam channels Sunray and roots you for up to 2.4 seconds, or 3.6 seconds with full Sustain. It costs 42 MP before Conduit to cast and another 35 MP per second while held. Release to stop.
+
+Quake enlarges and strengthens Slam, Impact stuns enemies in your dash path, and Comet increases strike radius and mana cost. With Vault, jump and move from the high side of a bank toward clear lower ground. Water and obstacles block the landing.
 
 ## Tactics
 
 - Chain four kills with less than four seconds between each to recover 15 MP and fire triple shots for five seconds.
-- Pause between volleys to recover mana faster. Pick up blue potions during the fight. Each restores 60 MP. You can carry three of each potion.
+- Pause between volleys to recover mana faster. Pick up blue potions during the fight. Each restores 60 MP. You start with room for three of each potion and can double that capacity at the Spire.
 - At 30% health or less, your wizard and health bar pulse together. Heal with 1 or D-pad left.
 - Watch the rams' charge lanes, dodge the moths' three-shot volleys, and lead blooms' venom pools away from escape routes.
 - Shoot red-banded barrels from outside their blast radius. They can hurt both you and enemies.
-- The minimap shows a fresh key and chest after each victory. Take the key to the chest for a random health, mana or gold reward.
+- A fresh key and chest appear on the minimap at the start of each wave. Take the key to the chest during the fight or the following break for a random health, mana or gold reward.
 
 ## Development
 
@@ -233,7 +246,7 @@ For example, `core:clean` removes `build` folder only from the `core` project.
   - Explosions will have a smaller impact zone.
   - Everyone within impact zone will take some damage.
 - Random spawn of key and chest
-  - Spawn key and chest randomly after each wave.
+  - Spawn key and chest randomly at the start of each wave.
   - Random amount of mana, hp, or gold.
 - Save progress:
   - Save player progress between game sessions.

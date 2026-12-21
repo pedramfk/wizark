@@ -85,10 +85,13 @@ final class GroveSave {
     }
 
     String summary(boolean coop) {
-        Checkpoint checkpoint = read(coop);
+        return summary(read(coop));
+    }
+
+    static String summary(Checkpoint checkpoint) {
         if (checkpoint == null) return null;
         String progress = "Wave " + checkpoint.run.wave + "  /  " + checkpoint.run.difficulty.label;
-        return coop ? progress : checkpoint.run.hero.label + "  /  " + progress;
+        return checkpoint.partner != null ? progress : checkpoint.run.hero.label + "  /  " + progress;
     }
 
     Checkpoint read(boolean coop) {
