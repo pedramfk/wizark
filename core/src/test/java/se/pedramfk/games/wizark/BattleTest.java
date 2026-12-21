@@ -7,9 +7,7 @@ import com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.math.Vector2;
 import org.junit.Test;
-import se.pedramfk.games.wizark.RunState.Ability;
 import se.pedramfk.games.wizark.RunState.Mode;
-import se.pedramfk.games.wizark.RunState.Upgrade;
 import se.pedramfk.games.wizark.sprites.CollisionMap;
 import se.pedramfk.games.wizark.sprites.GrovePaths;
 
@@ -61,6 +59,29 @@ public class BattleTest {
         assertEquals(3, run.coins);
     }
 
+    @Test public void spireRanksIncreasePotionCapacityAndSlowBossesAtHalfStrength() {
+        float baseRadius = player.slamRadius();
+        run.coins = 2000;
+        run.sigils = 1;
+        assertTrue(run.buy(Upgrade.QUAKE));
+        for (int i = 0; i < 3; i++) {
+            assertTrue(run.buy(Upgrade.CONDUIT));
+            assertEquals(36 - i * 6, run.cost(Ability.BEAM));
+            assertTrue(run.buy(Upgrade.SATCHEL));
+            assertEquals(4 + i, run.potionLimit());
+            assertEquals(baseRadius + 22, player.slamRadius(), 0);
+        }
+        buy(Upgrade.FROST_BEAM);
+        Battle.Foe normal = enemy(80, 0, 1000);
+        Battle.Foe boss = boss(BRIAR);
+        boss.pos.set(player.pos).add(140, 0);
+        assertTrue(player.cast(Ability.BEAM, Vector2.X));
+        player.advanceSpells(0.2f);
+        assertEquals(0.5f, normal.slowAmount, 0.001f);
+        assertEquals(0.25f, boss.slowAmount, 0.001f);
+        assertEquals(2, boss.slowTime, 0);
+    }
+
     @Test public void beamPiercesInOneDirectionOnly() {
         enemy(60, 0, 70);
         enemy(122, 0, 70);
@@ -108,7 +129,7 @@ public class BattleTest {
         player.moveHero(512, 512, false, Vector2.Y, true);
         ticks(5);
         assertEquals(10.5f, player.rayDirection.angleDeg(), 0.1f);
-        assertEquals(initial - RunState.CHANNEL_DRAIN, run.mana, 0.01f);
+        assertEquals(initial - Ability.CHANNEL_DRAIN, run.mana, 0.01f);
         player.moveHero(512, 512, false, Vector2.Y, false);
         ticks(1);
         assertEquals(0, run.channelTime, 0);
@@ -120,6 +141,84 @@ public class BattleTest {
         assertEquals(0, run.channelTime, 0);
         assertFalse(player.sunrayBeam);
         assertTrue(player.beamTime > 0);
+    }
+
+    @Test public void onlySustainAffectsSunrayFromTheFirstHitThroughSteering() {
+        run.sigils = 1;
+        assertTrue(run.buy(Upgrade.CHANNEL));
+        buy(Upgrade.REACH, Upgrade.SUSTAIN, Upgrade.QUICK_BEAM, Upgrade.FLARE, Upgrade.CONDUIT, Upgrade.FOCUS);
+        Battle.Foe near = enemy(120, 0, 200);
+        Battle.Foe distant = enemy(Battle.BEAM_LENGTH + 60, 0, 100);
+        player.moveHero(512, 512, false, Vector2.X, true);
+        assertTrue(player.cast(Ability.BEAM, Vector2.X));
+        player.advanceSpells(0.2f);
+        assertEquals(128, near.health);
+        assertEquals(100, distant.health);
+        assertEquals(3.6f, run.channelTime, 0.001f);
+        assertEquals(run.duration(Ability.BEAM), run.cooldown(Ability.BEAM), 0.001f);
+        player.advanceSpells(Ability.CHANNEL_INTERVAL);
+        assertEquals(105, near.health);
+        assertEquals(100, distant.health);
+
+        player.moveHero(512, 512, false, Vector2.Y, true);
+        for (int i = 0; i < 50; i++) player.advanceSpells(0.05f);
+        assertTrue(run.channelTime > 0);
+        assertEquals(Battle.BEAM_LENGTH, player.beamEnd.dst(player.spellOrigin), 0.01f);
+        assertTrue(player.beamEnd.y > player.spellOrigin.y);
+        for (int i = 0; i < 23; i++) player.advanceSpells(0.05f);
+        assertEquals(0, run.channelTime, 0);
+        assertTrue(run.mana >= Ability.CHANNEL_DRAIN);
+    }
+
+    @Test public void reachAndFlareWorkOnBasicBeamsAndStackWithPrism() {
+        run.coins = 1000;
+        assertTrue(run.buy(Upgrade.PRISM));
+        for (int rank = 1; rank <= 3; rank++) {
+            assertTrue(run.buy(Upgrade.REACH));
+            assertTrue(run.buy(Upgrade.FLARE));
+            float range = Battle.BEAM_LENGTH + rank * 60;
+            Battle.Foe target = enemy(range - 10, 0, 200);
+            assertTrue(player.cast(Ability.BEAM, Vector2.X));
+            player.advanceSpells(0.2f);
+            assertEquals(range, player.beamEnd.dst(player.spellOrigin), 0.001f);
+            assertEquals(90 + rank * 18, 200 - target.health);
+            run.advance(6);
+        }
+    }
+
+    @Test public void quickBeamWorksBeforeSunrayAtEveryRank() {
+        run.coins = 500;
+        for (int reduction : new int[]{20, 35, 50}) {
+            assertTrue(run.buy(Upgrade.QUICK_BEAM));
+            player.moveHero(512, 512, false, Vector2.X, true);
+            assertTrue(player.cast(Ability.BEAM, Vector2.X));
+            player.advanceSpells(0.2f);
+            assertFalse(player.sunrayBeam);
+            assertEquals(Ability.BEAM.seconds * (1 - reduction / 100f), run.cooldown(Ability.BEAM), 0.001f);
+            run.advance(6);
+        }
+    }
+
+    @Test public void quickBeamFiresFromTheMovingWizardAndRefundsOnlyATap() {
+        run.sigils = 1;
+        assertTrue(run.buy(Upgrade.CHANNEL));
+        buy(Upgrade.REACH, Upgrade.SUSTAIN, Upgrade.QUICK_BEAM, Upgrade.HASTE);
+        Battle.Foe distant = enemy(Battle.BEAM_LENGTH + 60, 30, 100);
+        player.moveHero(512, 512, false, Vector2.X, true);
+        assertTrue(player.cast(Ability.BEAM, Vector2.X));
+        player.moveHero(512, 542, false, Vector2.Y, false);
+        run.advance(0.2f);
+        player.advanceSpells(0.2f);
+        assertFalse(player.sunrayBeam);
+        assertEquals(player.pos, player.spellOrigin);
+        assertEquals(Vector2.X, player.rayDirection);
+        assertEquals(Battle.BEAM_LENGTH + 180, player.beamEnd.dst(player.spellOrigin), 0.001f);
+        assertEquals(28, distant.health);
+        float remaining = run.duration(Ability.BEAM) * 0.5f - 0.2f;
+        assertEquals(remaining, run.cooldown(Ability.BEAM), 0.001f);
+        assertFalse(player.cast(Ability.BEAM, Vector2.X));
+        run.advance(remaining + 0.01f);
+        assertTrue(player.cast(Ability.BEAM, Vector2.X));
     }
 
     @Test public void sunrayLeavesSparksOnlyOnTargetsItHits() {
@@ -161,6 +260,54 @@ public class BattleTest {
         assertTrue(run.mana < run.cost(Ability.BOLT));
         run.advance(2);
         assertTrue(run.cast(Ability.BOLT));
+    }
+
+    @Test public void afterglowStartsOnceWhenDashEndsAndExpiresAtEachRank() {
+        assertTrue(Shop.SPIRE.stock().contains(Upgrade.AFTERGLOW));
+        run.coins = 500;
+        for (float duration : new float[]{0.15f, 0.25f, 0.35f}) {
+            assertTrue(run.buy(Upgrade.AFTERGLOW));
+            assertTrue(player.cast(Ability.DASH, Vector2.X));
+            player.moveHero(550, 512, true, Vector2.X, false);
+            player.moveHero(600, 512, true, Vector2.X, false);
+            assertEquals(0, run.afterglow, 0);
+            player.moveHero(610, 512, false, Vector2.X, false);
+            assertEquals(duration, run.afterglow, 0.001f);
+            assertFalse(player.hurt(10));
+            run.advance(duration - 0.01f);
+            player.moveHero(620, 512, false, Vector2.X, false);
+            assertFalse(player.hurt(10));
+            run.advance(0.02f);
+            assertTrue(player.hurt(10));
+            run.advance(2);
+        }
+        assertFalse(run.buy(Upgrade.AFTERGLOW));
+    }
+
+    @Test public void afterglowDoesNotTriggerOnJumpOrSpendAegisOrShortenOtherImmunity() {
+        player.moveHero(550, 512, true, Vector2.X, false);
+        player.moveHero(600, 512, false, Vector2.X, false);
+        assertEquals(0, run.afterglow, 0);
+        buy(Upgrade.AFTERGLOW, Upgrade.AEGIS);
+        player.dodging = true;
+        player.moveHero(601, 512, false, Vector2.X, false);
+        player.dodging = false;
+        player.moveHero(602, 512, false, Vector2.X, false);
+        assertEquals(0, run.afterglow, 0);
+        run.invulnerable = 2;
+        player.moveHero(630, 512, true, Vector2.X, false);
+        player.moveHero(670, 512, false, Vector2.X, false);
+        run.advance(0.4f);
+        assertFalse(player.hurt(20));
+        assertEquals(0, run.shieldCooldown, 0);
+        run.advance(2);
+        player.moveHero(690, 512, true, Vector2.X, false);
+        player.moveHero(710, 512, false, Vector2.X, false);
+        assertFalse(player.hurt(20));
+        assertEquals(0, run.shieldCooldown, 0);
+        run.advance(0.36f);
+        assertFalse(player.hurt(20));
+        assertTrue(run.shieldCooldown > 0);
     }
 
     @Test public void dashUpgradeStunsOnlyFoesCrossedDuringADash() {
@@ -410,7 +557,7 @@ public class BattleTest {
                 assertTrue(battle.celebration > 0);
                 battle.rest(3);
                 assertEquals(0, battle.celebration, 0);
-                run.openShop(RunState.Shop.COTTAGE);
+                run.openShop(Shop.COTTAGE);
                 run.closeShop();
                 assertEquals(Mode.REST, run.mode);
                 assertEquals(RunState.BREAK_SECONDS - 3, run.restTime, 0);

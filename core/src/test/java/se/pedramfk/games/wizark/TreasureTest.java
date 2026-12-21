@@ -3,6 +3,7 @@ package se.pedramfk.games.wizark;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.maps.tiled.TiledMap;
 import com.badlogic.gdx.maps.tiled.TiledMapTileLayer;
+import com.badlogic.gdx.maps.tiled.TiledMapTileSet;
 import com.badlogic.gdx.maps.tiled.tiles.StaticTiledMapTile;
 import com.badlogic.gdx.math.Vector2;
 import org.junit.Test;
@@ -12,6 +13,45 @@ import se.pedramfk.games.wizark.sprites.GrovePaths;
 import static org.junit.Assert.*;
 
 public class TreasureTest {
+    @Test public void treasureAppearsAtWaveStartEvenWithoutPreplacedPropsAndStaysCollectedDuringRest() {
+        TiledMap map = new TiledMap();
+        TiledMapTileLayer props = new TiledMapTileLayer(32, 32, 32, 32);
+        props.setName("Props");
+        map.getLayers().add(props);
+        TiledMapTileSet tiles = new TiledMapTileSet();
+        tiles.putTile(1, prop("key").getTile());
+        tiles.putTile(2, prop("chest").getTile());
+        map.getTileSets().addTileSet(tiles);
+        CollisionMap walls = new CollisionMap(map, 1024, 1024);
+        GroveSound sound = new GroveSound();
+        Battle battle = new Battle(walls, new GrovePaths(walls), sound, 512, 512);
+        GroveTreasure treasure = battle.treasure = new GroveTreasure(map);
+        battle.startWave();
+        Vector2 key = treasure.keyPosition(), chest = treasure.chestPosition();
+        assertNotNull(key);
+        assertNotNull(chest);
+        assertSame(tiles.getTile(1), props.getCell((int) key.x / 32, (int) key.y / 32).getTile());
+        assertSame(tiles.getTile(2), props.getCell((int) chest.x / 32, (int) chest.y / 32).getTile());
+        battle.fighters[0].pos.set(key);
+        assertTrue(treasure.update(battle, sound));
+        // Restarting the same wave from saved props must preserve a held key.
+        treasure.stockWave(battle);
+        assertNull(treasure.keyPosition());
+        assertEquals(chest, treasure.chestPosition());
+        battle.fighters[0].pos.set(chest);
+        assertTrue(treasure.update(battle, sound));
+
+        battle.run.remaining = 0;
+        battle.update(0.01f);
+        assertTrue(battle.run.intermission);
+        assertNull(treasure.keyPosition());
+        assertNull(treasure.chestPosition());
+        battle.startWave();
+        assertEquals(2, battle.run.wave);
+        assertNotNull(treasure.keyPosition());
+        assertNotNull(treasure.chestPosition());
+    }
+
     @Test public void teammatesCanShareAKeyAndBothTakeBarrelDamage() {
         TiledMap map = new TiledMap();
         TiledMapTileLayer props = new TiledMapTileLayer(20, 20, 32, 32);
@@ -32,7 +72,7 @@ public class TreasureTest {
         assertFalse(battle.treasure.update(battle, sound));
         one.pos.set(220, 176);
         two.pos.set(120, 176);
-        assertTrue(two.cast(RunState.Ability.BOLT, Vector2.X));
+        assertTrue(two.cast(Ability.BOLT, Vector2.X));
         for (int i = 0; i < 4; i++) battle.update(0.05f);
         assertEquals(84, one.run.health);
         assertEquals(84, two.run.health);
@@ -53,7 +93,7 @@ public class TreasureTest {
         close.summon = far.summon = 0;
         battle.foes.add(close);
         battle.foes.add(far);
-        battle.fighters[0].cast(RunState.Ability.BOLT, Vector2.X);
+        battle.fighters[0].cast(Ability.BOLT, Vector2.X);
         for (int i = 0; i < 4; i++) battle.update(0.05f);
         assertNull(props.getCell(5, 5));
         assertEquals(1, battle.blasts.size());

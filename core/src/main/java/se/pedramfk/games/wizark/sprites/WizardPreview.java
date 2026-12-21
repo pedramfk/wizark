@@ -5,21 +5,24 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.utils.Disposable;
-import se.pedramfk.games.wizark.RunState.Upgrade;
+import se.pedramfk.games.wizark.Hero;
+import se.pedramfk.games.wizark.Upgrade;
 
 import static se.pedramfk.games.wizark.sprites.Player.FRAME_SIZE;
 
-/** A single idle strip for the Camp fitting room. Never touches the player's equipment. */
+/** A single idle strip for hero selection and the Camp fitting room. Never touches the player's equipment. */
 public final class WizardPreview implements Disposable {
     private final float[] durations = WizardPalette.durations("idle");
     private Texture idle;
     private Upgrade robe, staff;
+    private Hero hero;
     private float time;
 
-    public void draw(SpriteBatch batch, Upgrade robe, Upgrade staff, float centerX, float centerY) {
-        if (idle == null || this.robe != robe || this.staff != staff) {
+    public void draw(SpriteBatch batch, Hero hero, Upgrade robe, Upgrade staff, float centerX, float centerY) {
+        if (idle == null || this.hero != hero || this.robe != robe || this.staff != staff) {
             dispose();
-            idle = new WizardPalette(robe, staff).load("idle", "S");
+            idle = new WizardPalette(robe, staff, hero).load("idle", "S");
+            this.hero = hero;
             this.robe = robe;
             this.staff = staff;
         }

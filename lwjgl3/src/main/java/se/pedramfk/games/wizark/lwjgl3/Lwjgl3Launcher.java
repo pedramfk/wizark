@@ -9,7 +9,7 @@ import se.pedramfk.games.wizark.Wizark;
 
 public class Lwjgl3Launcher {
 
-    private static final int WIDHT = 960;
+    private static final int WIDHT = 1280;
     private static final int HEIGHT = 720;
 
     public static void main(String[] args) {

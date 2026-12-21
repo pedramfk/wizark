@@ -1,7 +1,9 @@
 package se.pedramfk.games.wizark;
 
 import com.badlogic.gdx.maps.tiled.TiledMap;
+import com.badlogic.gdx.maps.tiled.TiledMapTile;
 import com.badlogic.gdx.maps.tiled.TiledMapTileLayer;
+import com.badlogic.gdx.maps.tiled.TiledMapTileSet;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
 import se.pedramfk.games.wizark.GroveArt.Icon;
@@ -13,6 +15,7 @@ import java.util.List;
 /** Mutable props use the map's own tiles, including their collision shapes. */
 final class GroveTreasure {
     static final class State {
+        int wave;
         Vector2 key, chest;
         ArrayList<Vector2> barrels = new ArrayList<>();
         ArrayList<Vector2> collected = new ArrayList<>();
@@ -49,10 +52,22 @@ final class GroveTreasure {
                     }
                 }
             }
+            // Maps can supply the artwork without placing a starter key or chest.
+            if (keyTile == null) keyTile = findTile(map, "key");
+            if (chestTile == null) chestTile = findTile(map, "chest");
         }
         originalKey = state.key;
         originalChest = state.chest;
         state.barrels.addAll(originalBarrels);
+    }
+
+    private static TiledMapTileLayer.Cell findTile(TiledMap map, String name) {
+        for (TiledMapTileSet tiles : map.getTileSets()) {
+            for (TiledMapTile tile : tiles) {
+                if (name.equals(tile.getProperties().get("name"))) return new TiledMapTileLayer.Cell().setTile(tile);
+            }
+        }
+        return null;
     }
 
     private Vector2 center(int x, int y) {
@@ -94,11 +109,15 @@ final class GroveTreasure {
         state.key = state.chest = null;
     }
 
-    void reroll(Battle battle) {
+    void stockWave(Battle battle) {
+        // Loading a combat checkpoint starts the same wave with its saved props.
+        if (state.wave == battle.run.wave) return;
+        state.wave = battle.run.wave;
+        stockBarrels(battle);
         if (keyTile == null || chestTile == null) return;
         tile(state.key, null);
         tile(state.chest, null);
-        // Keep a clear approach to both items and avoid the next wave's starting point.
+        // Pick reachable spots after the party and the new barrels are in place.
         battle.collisions.refreshProps();
         battle.fighters[0].paths.target(battle.fighters[0].pos);
         state.chest = pickSpot(battle, 180, 1100, null);
@@ -110,7 +129,7 @@ final class GroveTreasure {
         nearChest = false;
     }
 
-    void stockBarrels(Battle battle) {
+    private void stockBarrels(Battle battle) {
         if (barrelTile == null) return;
         for (Vector2 point : state.barrels) tile(point, null);
         state.barrels.clear();
@@ -200,6 +219,7 @@ final class GroveTreasure {
 
     private void reward(Battle battle, RunState run) {
         int roll = MathUtils.random(2);
+        int limit = run.potionLimit();
         if (roll == 0 && run.health < run.maxHealth) {
             int amount = Math.min(run.maxHealth - run.health, MathUtils.random(25, 65));
             run.health += amount;
@@ -208,12 +228,12 @@ final class GroveTreasure {
             int amount = Math.min(run.maxMana - (int) run.mana, MathUtils.random(45, 100));
             run.mana = Math.min(run.maxMana, run.mana + amount);
             run.notice("Chest  /  +" + amount + " MP");
-        } else if (roll == 0 && run.healthPotions < RunState.POTION_LIMIT) {
-            int amount = Math.min(RunState.POTION_LIMIT - run.healthPotions, MathUtils.random(1, 2));
+        } else if (roll == 0 && run.healthPotions < limit) {
+            int amount = Math.min(limit - run.healthPotions, MathUtils.random(1, 2));
             run.healthPotions += amount;
             run.notice("Chest  /  Health potions +" + amount);
-        } else if (roll == 1 && run.manaPotions < RunState.POTION_LIMIT) {
-            int amount = Math.min(RunState.POTION_LIMIT - run.manaPotions, MathUtils.random(1, 3));
+        } else if (roll == 1 && run.manaPotions < limit) {
+            int amount = Math.min(limit - run.manaPotions, MathUtils.random(1, 3));
             run.manaPotions += amount;
             run.notice("Chest  /  Mana potions +" + amount);
         } else {

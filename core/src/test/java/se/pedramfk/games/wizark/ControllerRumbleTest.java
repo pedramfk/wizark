@@ -12,8 +12,8 @@ import se.pedramfk.games.wizark.sprites.GrovePaths;
 import java.lang.reflect.Proxy;
 
 import static org.junit.Assert.*;
-import static se.pedramfk.games.wizark.RunState.Ability.BEAM;
-import static se.pedramfk.games.wizark.RunState.Ability.SLAM;
+import static se.pedramfk.games.wizark.Ability.BEAM;
+import static se.pedramfk.games.wizark.Ability.SLAM;
 
 public class ControllerRumbleTest {
     private static final ControllerMapping MAPPING = new ControllerMapping(
@@ -93,7 +93,7 @@ public class ControllerRumbleTest {
         controls.updateRumble(battle, 0);
         two.dodging = false;
         two.run.coins = 100;
-        assertTrue(two.run.buy(RunState.Upgrade.AEGIS));
+        assertTrue(two.run.buy(Upgrade.AEGIS));
         assertFalse(two.hurt(30));
         controls.updateRumble(battle, 0.01f);
         assertEquals(0, p2.starts);
@@ -110,7 +110,7 @@ public class ControllerRumbleTest {
         controls.updateRumble(battle, 0.3f);
 
         one.run.sigils = 1;
-        assertTrue(one.run.buy(RunState.Upgrade.CHANNEL));
+        assertTrue(one.run.buy(Upgrade.CHANNEL));
         one.moveHero(300, 300, false, Vector2.X, true);
         assertTrue(one.cast(BEAM, Vector2.X));
         for (int i = 0; i < 4; i++) one.advanceSpells(0.05f);

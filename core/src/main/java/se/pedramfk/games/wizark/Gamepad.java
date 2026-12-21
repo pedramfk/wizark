@@ -76,9 +76,20 @@ final class Gamepad {
             EnumMap<Action, Button> loaded = new EnumMap<>(Action.class);
             EnumSet<Button> used = EnumSet.noneOf(Button.class);
             for (Action action : ACTIONS) {
-                Button button = Button.valueOf(preferences.getString(action.name(), action.defaultButton.name()));
+                String saved = preferences.getString(action.name(), "");
+                if (saved.isEmpty()) continue;
+                Button button = Button.valueOf(saved);
                 if (!used.add(button)) return;
                 loaded.put(action, button);
+            }
+            // An existing player may have remapped a spell to a new action's default button.
+            EnumSet<Button> free = EnumSet.allOf(Button.class);
+            free.removeAll(used);
+            for (Action action : ACTIONS) {
+                if (loaded.containsKey(action)) continue;
+                Button button = free.contains(action.defaultButton) ? action.defaultButton : free.iterator().next();
+                loaded.put(action, button);
+                free.remove(button);
             }
             bindings.putAll(loaded);
         } catch (IllegalArgumentException ignored) {

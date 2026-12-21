@@ -15,8 +15,9 @@ import com.badlogic.gdx.maps.tiled.TiledMap;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.math.Vector3;
 
-import se.pedramfk.games.wizark.RunState.Ability;
-import se.pedramfk.games.wizark.RunState.Upgrade;
+import se.pedramfk.games.wizark.Ability;
+import se.pedramfk.games.wizark.Hero;
+import se.pedramfk.games.wizark.Upgrade;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +43,7 @@ public final class Player {
     private final TextureRegion[][] runFrames = new TextureRegion[8][8];
     private final TextureRegion[][] jumpFrames = new TextureRegion[8][8];
     private final Texture jumpShadow;
+    private final Hero hero;
     private final TextureRegion[][] strikeFrames = new TextureRegion[8][8];
     private final TextureRegion[][] dashFrames = new TextureRegion[8][8];
     private final TextureRegion[][] beamFrames = new TextureRegion[8][8];
@@ -65,7 +67,7 @@ public final class Player {
     private float jumpDuration;
     private boolean movingToTarget;
     private boolean moving;
-    private boolean vaultAvailable, channeling;
+    private boolean vaultAvailable, channeling, mobileBeam;
     private final Vector2 fallOffset = new Vector2();
     private Upgrade robe = Upgrade.CLOAK, staff = Upgrade.STAFF;
     private TextureRegion[][] activeActionFrames;
@@ -75,6 +77,11 @@ public final class Player {
     }
 
     public Player(TiledMap map, CollisionMap collisions, Upgrade robe, Upgrade staff) {
+        this(map, collisions, robe, staff, Hero.WIZARD);
+    }
+
+    public Player(TiledMap map, CollisionMap collisions, Upgrade robe, Upgrade staff, Hero hero) {
+        this.hero = hero;
         mapWidth = collisions.width;
         mapHeight = collisions.height;
         this.robe = robe;
@@ -101,7 +108,7 @@ public final class Player {
     }
 
     private void loadOutfit() {
-        WizardPalette palette = new WizardPalette(robe, staff);
+        WizardPalette palette = new WizardPalette(robe, staff, hero);
         loadFrames(palette, "idle", idleFrames);
         loadFrames(palette, "run", runFrames);
         loadFrames(palette, "jump", jumpFrames);
@@ -151,9 +158,13 @@ public final class Player {
 
     public void update(float delta, OrthographicCamera camera, Vector2 stickMove, Vector2 stickAim,
                        float speedMultiplier, boolean useArrows) {
+
         boolean wasMoving = moving;
+
         fallOffset.setLength(Math.max(0, fallOffset.len() - delta * 340f));
+
         moving = false;
+
         if (stickMove != null) {
             movingToTarget = false;
             if (!stickAim.isZero()) aim.set(stickAim);
@@ -183,7 +194,7 @@ public final class Player {
             }
         }
 
-        if (casting()) {
+        if (rooted()) {
             locomotionTime = 0;
             return;
         }
@@ -207,6 +218,7 @@ public final class Player {
 
         float distance = PLAYER_SPEED * speedMultiplier * delta;
         float fromX = position.x, fromY = position.y;
+        int castFacing = facing;
         if (movement.len2() > 0f) {
             movingToTarget = false;
             setFacing(movement.x, movement.y);
@@ -223,7 +235,8 @@ public final class Player {
         }
         // Use the movement that survived collisions, including sliding along walls.
         movement.set(position.x - fromX, position.y - fromY);
-        if (striking()) setFacing(aim.x, aim.y);
+        if (activeActionFrames == beamFrames) facing = castFacing;
+        else if (striking()) setFacing(aim.x, aim.y);
         else if (moving) setFacing(movement.x, movement.y);
 
         if (wasMoving == moving) {
@@ -231,6 +244,7 @@ public final class Player {
         } else {
             locomotionTime = 0f;
         }
+
     }
 
     public void draw(SpriteBatch batch) {
@@ -285,6 +299,11 @@ public final class Player {
         return activeActionFrames != null && !jumping() && activeActionFrames != strikeFrames;
     }
 
+    // Keep the cast animation and input lock while a Quick Beam tap moves freely.
+    private boolean rooted() {
+        return casting() && (activeActionFrames != beamFrames || !mobileBeam || channeling);
+    }
+
     private boolean move(Vector2 delta) {
         float startX = position.x, startY = position.y;
         if (vaultAvailable && jumping() && evading() && collisions.jumpDown(position, delta)) {
@@ -310,10 +329,11 @@ public final class Player {
         return activeActionFrames == dashFrames;
     }
 
-    public void cast(Ability spell, Vector2 direction) {
+    public void cast(Ability spell, Vector2 direction, boolean quickBeam) {
         setFacing(direction.x, direction.y);
-        switch (spell) {
-            case BOLT: startAction(strikeFrames); break;
+        mobileBeam = quickBeam && hero == Hero.WIZARD;
+        switch (spell.animation) {
+            case STRIKE: startAction(strikeFrames); break;
             case DASH: startAction(dashFrames); break;
             case SLAM: startAction(slamFrames); break;
             case BEAM: startAction(beamFrames); break;
@@ -378,7 +398,7 @@ public final class Player {
             setFacing(dashDirection.x, dashDirection.y);
             actionTime = DASH_MOVE_START_FRAME * ACTION_FRAME_DURATION;
         }
-        if (casting()) {
+        if (rooted()) {
             movingToTarget = false;
             moving = false;
         }
@@ -414,5 +434,5 @@ public final class Player {
         }
         return durations.length - 1;
     }
-    
+
 }

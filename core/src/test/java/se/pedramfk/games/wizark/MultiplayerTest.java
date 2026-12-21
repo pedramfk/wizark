@@ -6,7 +6,6 @@ import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import org.junit.Test;
 import se.pedramfk.games.wizark.RunState.Mode;
-import se.pedramfk.games.wizark.RunState.Upgrade;
 import se.pedramfk.games.wizark.sprites.CollisionMap;
 import se.pedramfk.games.wizark.sprites.GrovePaths;
 
@@ -18,8 +17,9 @@ import static org.junit.Assert.*;
 import static se.pedramfk.games.wizark.GroveArt.Icon.BRIAR;
 import static se.pedramfk.games.wizark.GroveArt.Icon.BRIAR_KING;
 import static se.pedramfk.games.wizark.GroveArt.Icon.COIN;
+import static se.pedramfk.games.wizark.GroveArt.Icon.HEALTH;
 import static se.pedramfk.games.wizark.GroveArt.Icon.MANA;
-import static se.pedramfk.games.wizark.RunState.Ability.*;
+import static se.pedramfk.games.wizark.Ability.*;
 
 public class MultiplayerTest {
     private final TiledMap map = new TiledMap();
@@ -173,7 +173,7 @@ public class MultiplayerTest {
         assertEquals(1, one.run.manaPotions);
         assertEquals(2, two.run.manaPotions);
         battle.awardGold(30);
-        battle.openShop(two, RunState.Shop.SUPPLIES);
+        battle.openShop(two, Shop.SUPPLIES);
         assertEquals(Mode.SHOP, battle.run.mode);
         assertTrue(battle.fighters[battle.shopper].run.buy(Upgrade.POWER));
         battle.closeShop();
@@ -182,6 +182,53 @@ public class MultiplayerTest {
         assertEquals(21, two.run.damage);
         assertEquals(33, one.run.coins);
         assertEquals(7, two.run.coins);
+    }
+
+    @Test public void sharedShopMarkersRequireEveryEligiblePlayerToFinishShopping() {
+        RunState wizard = new RunState(), tempest = RunState.partner();
+        tempest.hero = Hero.TEMPEST;
+        Battle team = new Battle(terrain, new GrovePaths(terrain), sound, 400, 512, wizard, tempest, false);
+        wizard.coins = tempest.coins = 5000;
+        for (Upgrade item : Shop.FOUNTAIN.stock()) {
+            for (int i = 0; i < item.maxLevel; i++) assertTrue(wizard.buy(item));
+        }
+        assertTrue(team.shopComplete(Shop.FOUNTAIN));
+        assertFalse(Shop.FOUNTAIN.complete(tempest));
+        for (RunState player : new RunState[]{wizard, tempest}) {
+            assertFalse(team.shopComplete(Shop.SPIRE));
+            for (Upgrade item : Shop.SPIRE.stock()) {
+                for (int i = 0; i < item.maxLevel; i++) assertTrue(player.buy(item));
+            }
+            assertTrue(Shop.SPIRE.complete(player));
+        }
+        assertTrue(team.shopComplete(Shop.SPIRE));
+    }
+
+    @Test public void satchelRaisesBothPickupLimitsForItsOwnerAndSurvivesReload() {
+        start(false);
+        battle.treasure = new GroveTreasure(map);
+        two.run.coins = 500;
+        assertTrue(Shop.SPIRE.stock().contains(Upgrade.SATCHEL));
+        for (int i = 0; i < 3; i++) assertTrue(two.run.buy(Upgrade.SATCHEL));
+        for (Fighter fighter : battle.fighters) {
+            fighter.run.healthPotions = fighter.run.manaPotions = 3;
+            for (int i = 0; i < 4; i++) {
+                battle.drops.add(new Battle.Drop(HEALTH, fighter.pos));
+                battle.drops.add(new Battle.Drop(MANA, fighter.pos));
+            }
+        }
+        tick(1);
+        assertEquals(3, one.run.healthPotions);
+        assertEquals(3, one.run.manaPotions);
+        assertEquals(6, two.run.healthPotions);
+        assertEquals(6, two.run.manaPotions);
+        GroveSave save = new GroveSave(memoryPreferences());
+        save.write(battle);
+        GroveSave.Checkpoint loaded = save.read(true);
+        assertEquals(3, loaded.run.potionLimit());
+        assertEquals(6, loaded.partner.potionLimit());
+        assertEquals(6, loaded.partner.healthPotions);
+        assertEquals(6, loaded.partner.manaPotions);
     }
 
     @Test public void bothWizardsProgressThroughCampaignAndEndlessWaves() {
@@ -214,9 +261,9 @@ public class MultiplayerTest {
         }
     }
 
-    @Test public void soloAndCoopCheckpointsAreIndependentAndDuelsDoNotSave() {
+    private Preferences memoryPreferences() {
         Map<String, String> data = new HashMap<>();
-        Preferences preferences = (Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
+        return (Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
                 new Class<?>[]{Preferences.class}, (proxy, method, args) -> {
                     switch (method.getName()) {
                         case "getString": return data.getOrDefault(args[0], (String) args[1]);
@@ -225,22 +272,99 @@ public class MultiplayerTest {
                         default: throw new AssertionError(method);
                     }
                 });
+    }
+
+    @Test public void soloHeroChoicePersistsIndependentlyOfCheckpoint() {
+        Preferences preferences = memoryPreferences();
         GroveSave save = new GroveSave(preferences);
+        assertSame(Hero.WIZARD, save.newSoloHero());
+        save.setNewSoloHero(Hero.TEMPEST);
+        RunState run = new RunState();
+        run.hero = new GroveSave(preferences).newSoloHero();
+        Battle solo = new Battle(terrain, new GrovePaths(terrain), sound, 100, 200, run, null, false);
+        solo.treasure = new GroveTreasure(map);
+        assertNotNull(solo.fighters[0].tempest);
+        save.write(solo);
+        save.setNewSoloHero(Hero.WIZARD);
+        assertSame(Hero.WIZARD, save.newSoloHero());
+        assertSame(Hero.TEMPEST, save.read(false).run.hero);
+        assertTrue(save.summary(false).contains("Tempest"));
+        assertNull(save.read(true));
+    }
+
+    @Test public void mirrorDuelCopiesOnlyTheMatchingBuildAndLeavesBothSavesUntouched() {
+        Preferences preferences = memoryPreferences();
+        GroveSave save = new GroveSave(preferences);
+        start(false);
+        battle.treasure = new GroveTreasure(map);
+        save.write(battle);
         Battle solo = new Battle(terrain, new GrovePaths(terrain), sound, 100, 200);
+        solo.treasure = new GroveTreasure(map);
+        RunState run = solo.run;
+        run.wave = 15;
+        run.coins = 1000;
+        for (Upgrade item : new Upgrade[]{Upgrade.POWER, Upgrade.HEART, Upgrade.FOCUS, Upgrade.REACH,
+                Upgrade.JADE, Upgrade.SOLAR}) assertTrue(run.buy(item));
+        assertTrue(run.cast(BEAM));
+        run.health = 8;
+        run.healthPotions = 0;
+        save.write(solo);
+
+        RunState saved = save.read(false).run;
+        RunState player = RunState.mirrorBuild(Hero.WIZARD, saved);
+        RunState copy = RunState.mirrorBuild(Hero.WIZARD, player);
+        Battle duel = new Battle(terrain, new GrovePaths(terrain), sound, 400, 512, player, copy, true);
+        duel.mirror = new MirrorOpponent();
+        assertFalse(duel.twoHumans());
+        for (RunState side : new RunState[]{player, copy}) {
+            assertEquals(145, side.health);
+            assertEquals(115, side.mana, 0);
+            assertEquals(21, side.damage);
+            assertEquals(Upgrade.JADE, side.robe);
+            assertEquals(Upgrade.SOLAR, side.staff);
+            assertEquals(60, side.effect(Upgrade.REACH));
+            assertEquals(0, side.cooldown(BEAM), 0);
+            assertEquals(1, side.healthPotions);
+            assertEquals(1, side.wave);
+        }
+        assertTrue(copy.cast(BEAM));
+        assertEquals(0, player.cooldown(BEAM), 0);
+        assertEquals(115, player.mana, 0);
+        save.write(duel);
+        assertEquals(8, save.read(false).run.health);
+        assertEquals(100, save.read(true).run.health);
+        RunState other = RunState.mirrorBuild(Hero.TEMPEST, saved);
+        assertEquals(Hero.TEMPEST, other.hero);
+        assertFalse(other.has(Upgrade.REACH));
+        assertEquals(18, other.damage);
+    }
+
+    @Test public void soloAndCoopCheckpointsAreIndependentAndDuelsDoNotSave() {
+        Preferences preferences = memoryPreferences();
+        GroveSave save = new GroveSave(preferences);
+        assertSame(Difficulty.NORMAL, save.newGameDifficulty());
+        save.setNewGameDifficulty(Difficulty.HARD);
+        Battle solo = new Battle(terrain, new GrovePaths(terrain), sound, 100, 200);
+        solo.run.difficulty = save.newGameDifficulty();
         solo.run.wave = 7;
         solo.treasure = new GroveTreasure(map);
         save.write(solo);
         assertNull(save.read(true));
         start(false);
+        battle.run.difficulty = two.run.difficulty = Difficulty.EASY;
         battle.treasure = new GroveTreasure(map);
         two.run.coins = 47;
         assertTrue(two.run.buy(Upgrade.HEART));
         battle.run.intermission = two.run.intermission = true;
-        battle.openShop(two, RunState.Shop.CAMP);
+        battle.openShop(two, Shop.CAMP);
         save.write(battle);
         start(true);
         save.write(battle);
         GroveSave.Checkpoint loaded = save.read(true);
+        assertSame(Difficulty.EASY, loaded.run.difficulty);
+        assertSame(Difficulty.EASY, loaded.partner.difficulty);
+        assertSame(Difficulty.HARD, save.read(false).run.difficulty);
+        assertSame(Difficulty.HARD, new GroveSave(preferences).newGameDifficulty());
         assertEquals(Mode.REST, loaded.run.mode);
         assertEquals(two.pos, loaded.partnerPosition);
         assertEquals(125, loaded.partner.health);

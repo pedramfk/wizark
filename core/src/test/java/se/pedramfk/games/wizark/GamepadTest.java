@@ -221,6 +221,13 @@ public class GamepadTest {
         assertFalse(reloaded.down(DASH));
         assertEquals("B", reloaded.label(DASH));
 
+        // Simulate adding Dash to a layout in which Jump already uses ZL.
+        saved.remove(DASH.name());
+        Gamepad extended = new Gamepad();
+        extended.loadBindings(preferences);
+        assertEquals("ZL", extended.label(JUMP));
+        assertNotEquals("ZL", extended.label(DASH));
+
         reloaded.resetBindings();
         Gamepad reset = new Gamepad();
         reset.loadBindings(preferences);
