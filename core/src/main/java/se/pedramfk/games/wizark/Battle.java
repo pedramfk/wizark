@@ -7,7 +7,6 @@ import com.badlogic.gdx.math.Vector2;
 import se.pedramfk.games.wizark.GroveArt.Icon;
 import se.pedramfk.games.wizark.GroveSound.Cue;
 import se.pedramfk.games.wizark.RunState.Mode;
-import se.pedramfk.games.wizark.RunState.Upgrade;
 import se.pedramfk.games.wizark.sprites.CollisionMap;
 import se.pedramfk.games.wizark.sprites.GrovePaths;
 
@@ -19,7 +18,8 @@ import static se.pedramfk.games.wizark.GroveArt.Icon.*;
 /** One run. Positions are ground coordinates, including the paths of flying spells. */
 final class Battle {
 
-    static final float SLAM_RADIUS = 109, BEAM_LENGTH = 530;
+    //static final float SLAM_RADIUS = 109, BEAM_LENGTH = 530;
+    static final float SLAM_RADIUS = 109, BEAM_LENGTH = 430;
     static final float BLAST_RADIUS = 66;
     static final float RESCUE_DISTANCE = 54, RESCUE_TIME = 1.6f;
 
@@ -56,6 +56,9 @@ final class Battle {
         float attack, stun, flash, summon = 0.75f;
         float stunRecovery;
 
+        float slowTime;
+        float slowAmount;
+
         Foe(Icon kind, Vector2 pos, int hp) {
             this(kind, pos, hp, false);
         }
@@ -79,6 +82,12 @@ final class Battle {
         boolean braced() {
             return kind == RIMEHORN && castTime > 0 && stun <= 0;
         }
+
+        void applySlow(float amount, float duration) {
+            slowAmount = Math.max(slowAmount, amount);
+            slowTime = Math.max(slowTime, duration);
+        }
+
     }
 
     static final class Shot {
@@ -165,7 +174,10 @@ final class Battle {
         this.versus = versus;
         fighters = new Fighter[partner == null ? 1 : 2];
         fighters[0] = new Fighter(this, 0, run, paths, x, y);
-        if (partner != null) fighters[1] = new Fighter(this, 1, partner, new GrovePaths(collisions), x, y);
+        if (partner != null) {
+            partner.difficulty = run.difficulty;
+            fighters[1] = new Fighter(this, 1, partner, new GrovePaths(collisions), x, y);
+        }
         if (versus) {
             run.mode = Mode.PLAYING;
             countdown = 2;
@@ -189,7 +201,7 @@ final class Battle {
         return !a.alive() || (b.alive() && point.dst2(b.pos) < point.dst2(a.pos)) ? b : a;
     }
 
-    void openShop(Fighter visitor, RunState.Shop shop) {
+    void openShop(Fighter visitor, Shop shop) {
         shopper = visitor.index;
         visitor.run.openShop(shop);
         run.mode = Mode.SHOP;
@@ -281,7 +293,8 @@ final class Battle {
         }
         Fighter target = fighters[pending % fighters.length];
         if (multiplayer() && !target.alive()) target = other(target);
-        foes.add(new Foe(kind, findSpot(target, 170, 246), multiplayer() ? Math.round(hp * 1.45f) : hp));
+        if (multiplayer()) hp = Math.round(hp * 1.45f);
+        foes.add(new Foe(kind, findSpot(target, 170, 246), run.difficulty.health(hp)));
     }
 
     private void summonBoss() {
@@ -291,6 +304,7 @@ final class Battle {
             hp = 3400 + (stage.bossHP - 2200) / 3 + (run.wave - RunState.WAVES) * 115;
         }
         if (multiplayer()) hp = Math.round(hp * 1.65f);
+        hp = run.difficulty.health(hp);
         run.bossMax = run.bossHealth = hp;
         Foe boss = new Foe(stage.boss, findSpot(closest(fighters[0].pos), 172, 212), hp, true);
         boss.summon = 1.05f;
@@ -302,7 +316,8 @@ final class Battle {
 
     void summonMinion(Fighter target, Icon kind) {
         if (foes.size() >= 6) return;
-        foes.add(new Foe(kind, findSpot(target, 88, 136), 25 + Math.min(run.wave, 35) * 2));
+        int hp = 25 + Math.min(run.wave, 35) * 2;
+        foes.add(new Foe(kind, findSpot(target, 88, 136), run.tutorial ? hp : run.difficulty.health(hp)));
         run.remaining++;
     }
 
@@ -512,11 +527,21 @@ final class Battle {
             if (shot.hostile && victim.dodging) victim.evadeProjectile();
             else victim.hurt(shot.damage, shot.owner);
         }
-        else if (target != null) hit(shot.owner, target, shot.damage);
+        else if (target != null) {
+            hit(shot.owner, target, shot.damage);
+            if (shot.owner.tempest != null) shot.owner.tempest.chain(target, shot.damage);
+        }
         return victim != null || target != null;
     }
 
     private void updateFoe(Foe foe, float dt) {
+
+        foe.slowTime = Math.max(0, foe.slowTime - dt);
+
+        if (foe.slowTime == 0) {
+            foe.slowAmount = 0;
+        }
+
         foe.stunRecovery = Math.max(0, foe.stunRecovery - dt);
         foe.flash = Math.max(0, foe.flash - dt);
         if ((foe.summon -= dt) > 0) return;
@@ -555,7 +580,10 @@ final class Battle {
         float speed = foe.boss ? (foe.enraged() ? 77 : 54) : ranged ? 53 : 46 + 7 * Math.min(run.wave, 9);
         if (foe.kind == CINDERBUG) speed = 136;
         if (foe.kind == RIMEHORN) speed = 78;
-        moveFoe(foe, step.limit(1), speed * dt);
+
+        // Keep telegraphed charges at their advertised distance and timing.
+        moveFoe(foe, step.limit(1), run.difficulty.speed(speed) * (1f - foe.slowAmount) * dt);
+
     }
 
     void moveFoe(Foe foe, Vector2 direction, float distance) {
@@ -662,4 +690,5 @@ final class Battle {
             sound.play(Cue.CLEAR);
         }
     }
+
 }

@@ -138,7 +138,7 @@ public class EnemyAttacksTest {
         assertTrue(shell.braced());
         battle.hit(hero, shell, 20);
         assertEquals(93, shell.health);
-        assertTrue(hero.cast(RunState.Ability.SLAM, Vector2.X));
+        assertTrue(hero.cast(Ability.SLAM, Vector2.X));
         ticks(6);
         assertFalse(shell.braced());
         assertEquals(57, shell.health);

@@ -8,7 +8,8 @@ import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.IntIntMap;
 import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
-import se.pedramfk.games.wizark.RunState.Upgrade;
+import se.pedramfk.games.wizark.Hero;
+import se.pedramfk.games.wizark.Upgrade;
 
 import static se.pedramfk.games.wizark.sprites.Player.FRAME_SIZE;
 
@@ -23,8 +24,14 @@ final class WizardPalette {
 
     private final IntIntMap colors = new IntIntMap();
     private final Upgrade robe, staff;
+    private final Hero hero;
 
-    WizardPalette(Upgrade robe, Upgrade staff) {
+    WizardPalette(Upgrade robe, Upgrade staff, Hero hero) {
+        this.hero = hero;
+        if (hero == Hero.TEMPEST) {
+            dye(CLOTH, 0x28174b, 0x47337d, 0x6356b6, 0x9286fa, 0xd9cfff);
+            dye(SCARF, 0x133854, 0x185c89, 0x2698b5, 0x5be2ef, 0xccffff);
+        }
         this.robe = robe;
         this.staff = staff;
         switch (robe) {
@@ -89,12 +96,41 @@ final class WizardPalette {
                     boolean casting = !action.equals("idle") && !action.equals("jump") && !action.equals("run");
                     staffEffect(strip, left + tip.getInt("x"), tip.getInt("y"), frame, casting);
                 }
-                if (hat < FRAME_SIZE) robeEffect(strip, left + FRAME_SIZE / 2, hat, frame);
+                if (hat < FRAME_SIZE) {
+                    int center = left + FRAME_SIZE / 2;
+                    robeEffect(strip, center, hat, frame);
+                    if (hero == Hero.TEMPEST) stormCrown(strip, center, hat, frame);
+                }
             }
             return new Texture(strip);
         } finally {
             strip.dispose();
         }
+    }
+
+    // Anchor the swept lightning fins to the hat on every frame, including jumps.
+    private void stormCrown(Pixmap strip, int x, int hat, int frame) {
+        for (int side = -1; side <= 1; side += 2) {
+            for (int i = 0; i < 13; i++) {
+                int px = x + side * (6 + i);
+                int py = hat + 10 - i - (i > 6 ? 3 : 0);
+                int width = i < 7 ? 5 : 12 - i;
+                strip.setColor(0x211c4bff);
+                strip.drawLine(px, py - 1, px, py + width + 1);
+                strip.setColor(0x4762d5ff);
+                strip.drawLine(px, py, px, py + width);
+                strip.drawPixel(px, py, 0xe9ffffff);
+                if (width > 1) strip.drawPixel(px, py + 1, 0x50f1ffff);
+            }
+            star(strip, x + side * 17, hat - 3, frame + (side < 0 ? 4 : 0), 0x69edffff);
+        }
+        for (int i = -3; i <= 3; i++) {
+            int w = (3 - Math.abs(i)) * 2 / 3;
+            strip.setColor(0xffc552ff);
+            strip.drawLine(x - w, hat + 7 + i, x + w, hat + 7 + i);
+        }
+        strip.setColor(0xffffeaff);
+        strip.drawLine(x, hat + 6, x, hat + 8);
     }
 
     private void staffEffect(Pixmap strip, int x, int y, int frame, boolean casting) {

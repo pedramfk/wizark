@@ -32,7 +32,7 @@ public class TreasureTest {
         assertFalse(battle.treasure.update(battle, sound));
         one.pos.set(220, 176);
         two.pos.set(120, 176);
-        assertTrue(two.cast(RunState.Ability.BOLT, Vector2.X));
+        assertTrue(two.cast(Ability.BOLT, Vector2.X));
         for (int i = 0; i < 4; i++) battle.update(0.05f);
         assertEquals(84, one.run.health);
         assertEquals(84, two.run.health);
@@ -53,7 +53,7 @@ public class TreasureTest {
         close.summon = far.summon = 0;
         battle.foes.add(close);
         battle.foes.add(far);
-        battle.fighters[0].cast(RunState.Ability.BOLT, Vector2.X);
+        battle.fighters[0].cast(Ability.BOLT, Vector2.X);
         for (int i = 0; i < 4; i++) battle.update(0.05f);
         assertNull(props.getCell(5, 5));
         assertEquals(1, battle.blasts.size());

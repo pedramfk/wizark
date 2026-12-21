@@ -2,15 +2,14 @@ package se.pedramfk.games.wizark;
 
 import com.badlogic.gdx.utils.Json;
 import org.junit.Test;
-import se.pedramfk.games.wizark.RunState.Upgrade;
 
 import static org.junit.Assert.*;
-import static se.pedramfk.games.wizark.RunState.Upgrade.*;
+import static se.pedramfk.games.wizark.Upgrade.*;
 
 public class CampTest {
     @Test public void eachSkinChangesOnlyItsOwnSlotAndIsPaidForOnce() {
         RunState run = new RunState();
-        for (Upgrade item : RunState.Shop.CAMP.stock) {
+        for (Upgrade item : Shop.CAMP.stock()) {
             assertNotNull(item.skinColor());
             if (run.equipped(item)) continue;
             Upgrade previous = item.isRobe() ? run.robe : run.staff;

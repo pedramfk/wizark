@@ -15,8 +15,9 @@ import com.badlogic.gdx.maps.tiled.TiledMap;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.math.Vector3;
 
-import se.pedramfk.games.wizark.RunState.Ability;
-import se.pedramfk.games.wizark.RunState.Upgrade;
+import se.pedramfk.games.wizark.Ability;
+import se.pedramfk.games.wizark.Hero;
+import se.pedramfk.games.wizark.Upgrade;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +43,7 @@ public final class Player {
     private final TextureRegion[][] runFrames = new TextureRegion[8][8];
     private final TextureRegion[][] jumpFrames = new TextureRegion[8][8];
     private final Texture jumpShadow;
+    private final Hero hero;
     private final TextureRegion[][] strikeFrames = new TextureRegion[8][8];
     private final TextureRegion[][] dashFrames = new TextureRegion[8][8];
     private final TextureRegion[][] beamFrames = new TextureRegion[8][8];
@@ -75,6 +77,11 @@ public final class Player {
     }
 
     public Player(TiledMap map, CollisionMap collisions, Upgrade robe, Upgrade staff) {
+        this(map, collisions, robe, staff, Hero.WIZARD);
+    }
+
+    public Player(TiledMap map, CollisionMap collisions, Upgrade robe, Upgrade staff, Hero hero) {
+        this.hero = hero;
         mapWidth = collisions.width;
         mapHeight = collisions.height;
         this.robe = robe;
@@ -101,7 +108,7 @@ public final class Player {
     }
 
     private void loadOutfit() {
-        WizardPalette palette = new WizardPalette(robe, staff);
+        WizardPalette palette = new WizardPalette(robe, staff, hero);
         loadFrames(palette, "idle", idleFrames);
         loadFrames(palette, "run", runFrames);
         loadFrames(palette, "jump", jumpFrames);
@@ -151,9 +158,13 @@ public final class Player {
 
     public void update(float delta, OrthographicCamera camera, Vector2 stickMove, Vector2 stickAim,
                        float speedMultiplier, boolean useArrows) {
+
         boolean wasMoving = moving;
+
         fallOffset.setLength(Math.max(0, fallOffset.len() - delta * 340f));
+
         moving = false;
+
         if (stickMove != null) {
             movingToTarget = false;
             if (!stickAim.isZero()) aim.set(stickAim);
@@ -231,6 +242,7 @@ public final class Player {
         } else {
             locomotionTime = 0f;
         }
+
     }
 
     public void draw(SpriteBatch batch) {
@@ -312,8 +324,8 @@ public final class Player {
 
     public void cast(Ability spell, Vector2 direction) {
         setFacing(direction.x, direction.y);
-        switch (spell) {
-            case BOLT: startAction(strikeFrames); break;
+        switch (spell.animation) {
+            case STRIKE: startAction(strikeFrames); break;
             case DASH: startAction(dashFrames); break;
             case SLAM: startAction(slamFrames); break;
             case BEAM: startAction(beamFrames); break;
@@ -414,5 +426,5 @@ public final class Player {
         }
         return durations.length - 1;
     }
-    
+
 }

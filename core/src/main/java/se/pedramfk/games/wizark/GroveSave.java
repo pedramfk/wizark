@@ -5,17 +5,24 @@ import com.badlogic.gdx.Preferences;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.Json;
 
-/** Separate solo and co-op checkpoints. Combat resumes at wave start, breaks resume in place. */
+/**
+ * Separate solo and co-op checkpoints. Combat resumes at wave start, breaks resume in place.
+ */
 final class GroveSave {
+
     private static final String KEY = "checkpoint-v1";
     private static final String COOP_KEY = "checkpoint-coop-v1";
+    private static final String DIFFICULTY_KEY = "new-game-difficulty";
+    private static final String SOLO_HERO_KEY = "new-solo-hero";
 
     static final class Checkpoint {
+
         RunState run, partner;
         GroveTreasure.State props, otherLevelProps;
         Vector2 position, partnerPosition;
 
         static Checkpoint capture(Battle battle) {
+
             Checkpoint saved = new Checkpoint();
             saved.run = battle.run;
             saved.position = battle.fighters[0].pos;
@@ -26,6 +33,7 @@ final class GroveSave {
             saved.props = battle.treasure.state;
             saved.otherLevelProps = battle.otherLevelProps;
             return saved;
+
         }
 
         /** The run travels with the party. Keys, looted coins and barrels stay in their own map. */
@@ -48,6 +56,39 @@ final class GroveSave {
         this.preferences = preferences;
         json.setTypeName(null);
         json.setUsePrototypes(false);
+    }
+
+    Hero newSoloHero() {
+        String saved = preferences.getString(SOLO_HERO_KEY, "");
+        for (Hero hero : Hero.values()) {
+            if (hero.name().equals(saved)) return hero;
+        }
+        return Hero.WIZARD;
+    }
+
+    void setNewSoloHero(Hero hero) {
+        preferences.putString(SOLO_HERO_KEY, hero.name());
+        preferences.flush();
+    }
+
+    Difficulty newGameDifficulty() {
+        String saved = preferences.getString(DIFFICULTY_KEY, "");
+        for (Difficulty difficulty : Difficulty.ALL) {
+            if (difficulty.name().equals(saved)) return difficulty;
+        }
+        return Difficulty.NORMAL;
+    }
+
+    void setNewGameDifficulty(Difficulty difficulty) {
+        preferences.putString(DIFFICULTY_KEY, difficulty.name());
+        preferences.flush();
+    }
+
+    String summary(boolean coop) {
+        Checkpoint checkpoint = read(coop);
+        if (checkpoint == null) return null;
+        String progress = "Wave " + checkpoint.run.wave + "  /  " + checkpoint.run.difficulty.label;
+        return coop ? progress : checkpoint.run.hero.label + "  /  " + progress;
     }
 
     Checkpoint read(boolean coop) {
@@ -80,4 +121,5 @@ final class GroveSave {
             Gdx.app.error("Wizark", "Could not save the run", error);
         }
     }
+
 }

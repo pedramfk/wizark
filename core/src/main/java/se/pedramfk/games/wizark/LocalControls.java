@@ -9,14 +9,13 @@ import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.GdxRuntimeException;
 import se.pedramfk.games.wizark.Gamepad.Action;
-import se.pedramfk.games.wizark.RunState.Ability;
 import se.pedramfk.games.wizark.RunState.Mode;
-import se.pedramfk.games.wizark.RunState.Upgrade;
 
 /** Pin each USB device to one wizard. Only solo play follows the last input device. */
 final class LocalControls {
     final Gamepad layout = new Gamepad();
     private final Gamepad[] pads = {layout, new Gamepad(layout)};
+    final Hero[] heroes = {Hero.WIZARD, Hero.WIZARD};
     private final Array<Controller> empty = new Array<>();
     private boolean unavailable, local;
     Gamepad menu = layout;
@@ -112,6 +111,22 @@ final class LocalControls {
         return !pads[index].move.isZero() || !pads[index].aim.isZero();
     }
 
+    String heroShortcut(int index) {
+        return pads[index].connected() ? "R" : (index == 0 ? "Q" : "J");
+    }
+
+    boolean chooseHeroes(int clicked) {
+        boolean changed = false;
+        for (int i = 0; i < pads.length; i++) {
+            if (clicked == i || pads[i].pressed(Gamepad.Button.R)
+                    || Gdx.input.isKeyJustPressed(i == 0 ? Keys.Q : Keys.J)) {
+                heroes[i] = heroes[i].next();
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
     String device(int index) {
         if (pads[index].connected()) return "Controller";
         return index == 0 ? "WASD + mouse" : "Arrows + auto-aim";
@@ -135,17 +150,16 @@ final class LocalControls {
 
     String label(int index, Action action) {
         if (pad(index).active) return pad(index).label(action);
-        if (index == 0 && action == Action.DASH) return "Shift";
+        if (index == 0 && keyboard(index, action) == Keys.SHIFT_LEFT) return "Shift";
         return Keys.toString(keyboard(index, action));
     }
 
     private static int keyboard(int index, Action action) {
         boolean second = index == 1;
+        for (Ability spell : Ability.ALL) {
+            if (spell.action == action) return second ? spell.partnerKey : spell.primaryKey;
+        }
         switch (action) {
-            case STRIKE: return second ? Keys.J : Keys.Q;
-            case DASH: return second ? Keys.K : Keys.SHIFT_LEFT;
-            case SLAM: return second ? Keys.U : Keys.E;
-            case BEAM: return second ? Keys.I : Keys.R;
             case JUMP: return second ? Keys.O : Keys.SPACE;
             case HEAL: return second ? Keys.NUM_8 : Keys.NUM_1;
             case MANA: return second ? Keys.NUM_9 : Keys.NUM_2;
@@ -157,15 +171,19 @@ final class LocalControls {
     }
 
     Ability requestedSpell(int index) {
-        if (pressed(index, Action.DASH) || pressed(index, Action.DASH_ALT)) return Ability.DASH;
-        if (pressed(index, Action.SLAM)) return Ability.SLAM;
-        if (pressed(index, Action.BEAM)) return Ability.BEAM;
-        if (strikeHeld(index)) return Ability.BOLT;
-        return null;
+        Ability held = null;
+        for (Ability spell : Ability.ALL) {
+            if (spell.repeats()) {
+                if (held(index, spell)) held = spell;
+            } else if (pressed(index, spell.action) || (spell.alternate != null && pressed(index, spell.alternate))) {
+                return spell;
+            }
+        }
+        return held;
     }
 
-    boolean strikeHeld(int index) {
-        return down(index, Action.STRIKE) || down(index, Action.STRIKE_ALT);
+    boolean held(int index, Ability spell) {
+        return down(index, spell.action) || (spell.alternate != null && down(index, spell.alternate));
     }
 
     void arrowKeys(Battle battle, Fighter player) {
