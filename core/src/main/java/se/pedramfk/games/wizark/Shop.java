@@ -4,6 +4,7 @@ import com.badlogic.gdx.graphics.Color;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
 
 /** A landmark's Tiled object name, map marker, sign position and trading rules. */
@@ -46,23 +47,23 @@ enum Shop {
     }
 
     // Build on first use, after both enums have finished initializing.
-    private List<Upgrade> stock;
+    private final EnumMap<Hero, List<Upgrade>> catalogs = new EnumMap<>(Hero.class);
 
-    List<Upgrade> stock() {
+    List<Upgrade> stock(Hero hero) {
+        List<Upgrade> stock = catalogs.get(hero);
         if (stock == null) {
             List<Upgrade> items = new ArrayList<>();
-            for (Upgrade item : Upgrade.values()) if (item.shop == this) items.add(item);
+            for (Upgrade item : Upgrade.values()) {
+                if (item.shop == this && item.availableTo(hero)) items.add(item);
+            }
             stock = Collections.unmodifiableList(items);
+            catalogs.put(hero, stock);
         }
         return stock;
     }
 
-    boolean availableTo(Hero hero) {
-        return this != FOUNTAIN || hero == Hero.WIZARD;
-    }
-
     boolean complete(RunState run) {
-        for (Upgrade item : stock()) {
+        for (Upgrade item : stock(run.hero)) {
             if (run.level(item) < item.maxLevel) return false;
         }
         return true;
@@ -76,8 +77,8 @@ enum Shop {
         return selected / pageSize() * pageSize();
     }
 
-    int visibleCount(int selected) {
-        return Math.min(pageSize(), stock().size() - pageStart(selected));
+    int visibleCount(Hero hero, int selected) {
+        return Math.min(pageSize(), stock(hero).size() - pageStart(selected));
     }
 
     int funds(RunState run) {

@@ -37,6 +37,10 @@ final class Fighter {
     private final Battle battle;
     final RunState run;
     final Tempest tempest;
+    final Pyre pyre;
+    final Druid druid;
+    final Bastion bastion;
+    final GroundAim placement;
     final GrovePaths paths;
     final int index;
     final ControllerRumble rumble = new ControllerRumble();
@@ -53,7 +57,7 @@ final class Fighter {
     private boolean dashing, beamHeld;
     boolean dodging, sunrayBeam;
     float beamTime, slamTime, rescue;
-    private boolean dashRewarded;
+    private boolean dashRewarded, impactSpent;
     private Ability bufferedSpell;
     private float bufferTime;
 
@@ -62,6 +66,10 @@ final class Fighter {
         this.index = index;
         this.run = run;
         tempest = run.hero == Hero.TEMPEST ? new Tempest(this, battle) : null;
+        pyre = run.hero == Hero.PYRE ? new Pyre(this, battle) : null;
+        druid = run.hero == Hero.DRUID ? new Druid(this, battle) : null;
+        bastion = run.hero == Hero.BASTION ? new Bastion(this, battle) : null;
+        placement = tempest != null ? tempest : bastion;
         this.paths = paths;
         pos.set(x, y);
         paths.target(pos);
@@ -93,7 +101,7 @@ final class Fighter {
     // Held Strike is continuous and must never displace a deliberate tap.
     Ability nextSpell(Ability input, boolean locked, float dt) {
         if ((bufferTime -= dt) <= 0) bufferedSpell = null;
-        if (input != null && !input.repeats()) {
+        if (input != null && !input.repeats(run.hero)) {
             bufferedSpell = input;
             bufferTime = 0.13f;
         }
@@ -116,7 +124,9 @@ final class Fighter {
     }
 
     boolean cast(Ability spell, Vector2 aim, boolean continuingStrike) {
-        if (!alive() || battle.countdown > 0 || charging != null || !run.cast(spell)) return false;
+        if (!alive() || battle.countdown > 0 || charging != null || ramming()) return false;
+        if (bastion != null && spell == Ability.BEAM && !bastion.prepareTower(aim)) return false;
+        if (!run.cast(spell)) return false;
         if (run.tutorial && run.lesson == spell.lesson) run.lesson++;
         if (spell.windup(run) > 0) {
             charging = spell;
@@ -130,8 +140,16 @@ final class Fighter {
         strikeDirection.set(aim);
         volleys++;
         int damage = tempest == null ? run.damage : Math.round(run.damage * 0.95f);
+        if (pyre != null) damage += run.effect(Upgrade.KINDLE);
+        if (druid != null) damage += run.effect(Upgrade.BARBS);
         if (volleys % 4 == 0) damage += Math.round(damage * run.effect(Upgrade.FOURTH) / 100f);
-        fire(aim, 0, damage);
+        if (bastion != null) {
+            bastion.startRam(aim, damage);
+            return;
+        }
+        // Shots resolve newest first. In duels the center hit should get priority over
+        // a weaker side bolt on the same frame, before hit immunity starts.
+        if (!battle.versus) fire(aim, 0, damage);
         if (run.frenzy > 0) {
             fire(aim, -13, damage / 2);
             fire(aim, 13, damage / 2);
@@ -140,12 +158,21 @@ final class Fighter {
             fire(aim, -10, sideDamage);
             fire(aim, 10, sideDamage);
         }
+        if (battle.versus) fire(aim, 0, damage);
         battle.sound.play(Cue.BOLT);
+    }
+
+    void strikeHit(Vector2 point) {
+        if (pyre != null) pyre.stoke();
+        if (druid != null) druid.plant(point);
     }
 
     void dash() {
         if (tempest != null) tempest.startSurge();
+        if (pyre != null) pyre.stoke();
+        if (druid != null) druid.plant(pos);
         dashRewarded = false;
+        impactSpent = false;
         rumble.pulse(0.15f, 0.07f);
         battle.sound.play(Cue.DASH);
     }
@@ -157,6 +184,11 @@ final class Fighter {
 
     void beginBeam(Vector2 aim, boolean continuingStrike) {
         spellOrigin.set(pos);
+        if (bastion != null) {
+            rayDirection.set(aim);
+            bastion.build();
+            return;
+        }
         boolean followStrike = continuingStrike && !strikeDirection.isZero();
         rayDirection.set(followStrike ? strikeDirection : aim);
         if (tempest != null) {
@@ -176,7 +208,8 @@ final class Fighter {
     }
 
     float beamRadius() {
-        return 10 + run.level(Upgrade.PRISM) * (10f / 3);
+        float base = !battle.versus ? 10 : druid != null ? 16 : 20;
+        return base + run.level(Upgrade.PRISM) * (10f / 3);
     }
 
     float slamRadius() {
@@ -189,13 +222,15 @@ final class Fighter {
     }
 
     float sunrayCharge() {
-        if (tempest != null || charging != Ability.BEAM || !run.has(Upgrade.CHANNEL) || !beamHeld) return 0;
+        if (run.hero != Hero.WIZARD || charging != Ability.BEAM || !run.has(Upgrade.CHANNEL) || !beamHeld) return 0;
         return 1 - spellDelay / charging.windup(run);
     }
 
     void releaseSlam() {
         slamOrigin.set(slamCastOrigin);
-        shockwave(1f);
+        boolean hitRival = shockwave(1f);
+        if (pyre != null) pyre.forge();
+        if (druid != null) druid.bloom(hitRival);
         if (run.has(Upgrade.ECHO)) echoDelay = 0.6f;
     }
 
@@ -204,20 +239,29 @@ final class Fighter {
             tempest.strikeStorm();
             return;
         }
-        sunrayBeam = run.has(Upgrade.CHANNEL) && beamHeld;
+        sunrayBeam = run.hero == Hero.WIZARD && run.has(Upgrade.CHANNEL) && beamHeld;
         updateBeamEnd();
-        float damage = run.damage * 4 * (1 + run.effect(Upgrade.PRISM) / 100f);
+        float power = pyre != null ? pyre.ignite() : druid != null ? (battle.versus ? 3.25f : 3f) : 4f;
+        int mastery = pyre != null || druid != null ? run.effect(Upgrade.CHANNEL) : 0;
+        int flare = sunrayBeam ? 0 : run.effect(Upgrade.FLARE);
+        float damage = run.damage * power * spellMultiplier(mastery, flare);
         if (sunrayBeam) {
             run.channelTime = run.channelDuration();
             rayTick = Ability.CHANNEL_INTERVAL;
             battle.shake = Math.max(battle.shake, 4.2f);
             rumble.pulse(0.36f, 0.15f);
         } else {
-            damage *= 1 + run.effect(Upgrade.FLARE) / 100f;
             run.refundBeamCooldown();
             battle.sound.play(Cue.BEAM);
         }
         fireBeam(Math.round(damage));
+    }
+
+    // Add duel bonuses so a fully upgraded spell cannot multiply multiple damage boosts.
+    float spellMultiplier(int mastery, int bonus) {
+        int prism = run.effect(Upgrade.PRISM);
+        if (battle.versus) return 1 + (prism + mastery + bonus) / 100f;
+        return (1 + prism / 100f) * (1 + mastery / 100f) * (1 + bonus / 100f);
     }
 
     private void channel(float dt) {
@@ -244,8 +288,14 @@ final class Fighter {
         rayTick += Ability.CHANNEL_INTERVAL;
         battle.shake = Math.max(battle.shake, 2.15f);
         run.mana -= Ability.CHANNEL_DRAIN;
-        float multiplier = (1 + run.effect(Upgrade.CHANNEL) / 100f) * (1 + run.effect(Upgrade.PRISM) / 100f);
-        fireBeam(Math.round(run.damage * multiplier));
+        float multiplier = spellMultiplier(run.effect(Upgrade.CHANNEL), 0);
+        // Duel hit immunity filters out every other Sunray tick.
+        fireBeam(Math.round(run.damage * multiplier * (battle.versus ? 1.15f : 1)));
+    }
+
+    private boolean inBeam(Vector2 point, float radius) {
+        if (pyre != null) return pyre.inCone(point, radius);
+        return Intersector.distanceSegmentPoint(spellOrigin, beamEnd, point) < radius + beamRadius();
     }
 
     private void fireBeam(int damage) {
@@ -254,17 +304,27 @@ final class Fighter {
 
         if (battle.versus) {
             Fighter rival = battle.other(this);
-            if (Intersector.distanceSegmentPoint(spellOrigin, beamEnd, rival.pos) < 11 + beamRadius()) {
-                // A duel beam hits for 2.5 strikes. The campaign beam hits for four.
-                if (rival.hurt(Math.round(damage * 0.625f), this) && sunrayBeam) markSunrayImpact(rival.pos);
+            for (Tower tower : battle.towers) {
+                if (tower.owner != this && inBeam(tower.pos, Tower.RADIUS)) tower.hit(Math.round(damage * 0.625f));
+            }
+            if (inBeam(rival.pos, 11) && magicHit(rival, Math.round(damage * 0.625f))) {
+                if (sunrayBeam) markSunrayImpact(rival.pos);
+                if (druid != null) {
+                    rival.run.rootTime = Math.max(rival.run.rootTime, druid.root(true));
+                    druid.plant(rival.pos);
+                }
             }
         }
 
         for (Foe foe : battle.foes) {
 
-            if (foe.summon <= 0 && foe.health > 0 && Intersector.distanceSegmentPoint(spellOrigin, beamEnd, foe.pos) < foe.radius() + beamRadius()) {
+            if (foe.summon <= 0 && foe.health > 0 && inBeam(foe.pos, foe.radius())) {
 
                 if (sunrayBeam) markSunrayImpact(foe.pos);
+                if (druid != null) {
+                    foe.rootTime = Math.max(foe.rootTime, druid.root(foe.boss));
+                    druid.plant(foe.pos);
+                }
 
                 magicHit(foe, damage);
 
@@ -274,10 +334,22 @@ final class Fighter {
 
         if (battle.treasure != null) {
             for (Vector2 barrel : new ArrayList<>(battle.treasure.state.barrels)) {
-                if (Intersector.distanceSegmentPoint(spellOrigin, beamEnd, barrel) < 14 + beamRadius()) battle.explode(this, barrel);
+                if (inBeam(barrel, 14)) battle.explode(this, barrel);
             }
         }
 
+    }
+
+    boolean magicHit(Fighter rival, int damage) {
+        // Keep stacking useful without letting a fully charged Blaze or quick beam
+        // erase a full 120 HP bar when the rival hasn't drafted Heart.
+        int threshold = rival.run.maxHealth * 3 / 4;
+        if (damage > threshold) damage = threshold + Math.round((damage - threshold) / 3f);
+        if (!rival.hurt(damage, this)) return false;
+        if (run.has(Upgrade.FROST_BEAM)) {
+            rival.slow(run.effect(Upgrade.FROST_BEAM) / 100f, 2);
+        }
+        return true;
     }
 
     void magicHit(Foe foe, int damage) {
@@ -292,20 +364,28 @@ final class Fighter {
         sunrayImpacts.add(new SunrayImpact(position, rayDirection.angleDeg()));
     }
 
-    private void shockwave(float power) {
+    private boolean shockwave(float power) {
         slamTime = 0.34f;
         battle.shake = Math.max(battle.shake, power * 3);
         rumble.pulse(0.26f + 0.24f * power, 0.21f);
         battle.sound.play(Cue.SLAM);
         float radius = slamRadius();
         int level = run.level(Upgrade.QUAKE);
+        if (bastion != null) power *= 0.65f;
 
         battle.shots.removeIf(shot -> (shot.hostile || (battle.versus && shot.owner != this))
                 && shot.pos.dst(slamOrigin) < radius);
 
+        boolean hitRival = false;
         if (battle.versus) {
             Fighter rival = battle.other(this);
-            if (rival.pos.dst(slamOrigin) < radius + 11) rival.hurt(Math.round(run.damage * 2 * power), this);
+            int damage = Math.round(run.damage * (2 + 0.3f * level) * power);
+            battle.hitTowers(this, slamOrigin, radius, damage);
+            if (rival.pos.dst(slamOrigin) < radius + 11) {
+                hitRival = rival.hurt(damage, this);
+                if (hitRival && bastion != null) rival.slow(0.45f, 2);
+                if (hitRival && level > 0) rival.stun((0.3f + level * 0.08f) * power);
+            }
         }
 
         // For each enemy
@@ -315,7 +395,9 @@ final class Fighter {
                 continue;
             }
 
-            stun(foe, (foe.boss ? 0.3f + level * 0.08f : 1.5f + level * 0.2f) * power);
+            if (bastion != null) foe.applySlow(foe.boss ? 0.225f : 0.45f, 2);
+            if (bastion == null || level > 0)
+                stun(foe, (foe.boss ? 0.3f + level * 0.08f : 1.5f + level * 0.2f) * power);
 
             battle.hit(this, foe, Math.round(run.damage * (2 + 1.2f * level) * power));
 
@@ -326,10 +408,29 @@ final class Fighter {
                 if (barrel.dst(slamOrigin) <= radius + 14) battle.explode(this, barrel);
             }
         }
-
+        return hitRival;
     }
 
-    private void stun(Foe foe, float duration) {
+    boolean ramming() { return bastion != null && bastion.ramming(); }
+
+    void slow(float amount, float seconds) {
+        run.frostSlow = Math.max(run.frostSlow, amount);
+        run.chilled = Math.max(run.chilled, seconds);
+    }
+
+    void stun(float duration) {
+        if (!alive()) return;
+        run.stunTime = Math.max(run.stunTime, duration);
+        charging = bufferedSpell = null;
+        run.channelTime = 0;
+        if (placement != null) placement.cancel();
+        if (bastion != null) bastion.finishRam();
+        if (tempest != null) {
+            tempest.warning = 0;
+        }
+    }
+
+    void stun(Foe foe, float duration) {
         if (foe.stunRecovery > 0) return;
         if (foe.boss) foe.stunRecovery = 2.5f;
         foe.stun = Math.max(foe.stun, duration);
@@ -337,10 +438,20 @@ final class Fighter {
     }
 
     void advanceSpells(float dt) {
+        if (bastion != null) bastion.advance(dt);
         if (tempest != null) tempest.advance(dt);
+        if (pyre != null) pyre.advance(dt);
+        if (druid != null) druid.advance(dt);
         beamTime = Math.max(0, beamTime - dt);
         slamTime = Math.max(0, slamTime - dt);
         if (dashing && run.has(Upgrade.RAMMING)) {
+            if (battle.versus && !impactSpent) {
+                Fighter rival = battle.other(this);
+                if (Intersector.distanceSegmentPoint(dashStart, pos, rival.pos) <= 22) {
+                    impactSpent = true;
+                    if (!rival.blocksHit()) rival.stun(0.2f + 0.1f * run.effect(Upgrade.RAMMING));
+                }
+            }
             for (Foe foe : battle.foes) {
                 if (foe.summon > 0 || Intersector.distanceSegmentPoint(dashStart, pos, foe.pos) > foe.radius() + 11) continue;
                 int rank = run.effect(Upgrade.RAMMING);
@@ -357,7 +468,10 @@ final class Fighter {
     }
 
     void resetSpells() {
+        if (bastion != null) bastion.reset();
         if (tempest != null) tempest.reset();
+        if (pyre != null) pyre.reset();
+        if (druid != null) druid.reset();
         bufferedSpell = null;
         charging = null;
         sunrayBeam = false;
@@ -370,26 +484,42 @@ final class Fighter {
         return hurt(amount, null);
     }
 
-    boolean hurt(int amount, Fighter attacker) {
-        if (run.tutorial || run.health <= 0 || run.invulnerable > 0 || run.afterglow > 0 || dodging) return false;
+    boolean blocksHit() {
+        if (run.tutorial || run.health <= 0 || run.invulnerable > 0 || run.afterglow > 0 || dodging) return true;
 
         if (run.has(Upgrade.AEGIS) && run.shieldCooldown <= 0) {
             run.shieldCooldown = run.effect(Upgrade.AEGIS);
-            run.invulnerable = 0.6f;
+            run.invulnerable = battle.versus ? 0.30f : 0.6f;
             battle.popups.add(new Popup(pos, "BLOCK", MANA));
             battle.sound.play(Cue.SHIELD);
-            return false;
+            return true;
+        }
+        return false;
+    }
+
+    boolean hurt(int amount, Fighter attacker) {
+        return hurt(amount, attacker, false);
+    }
+
+    boolean hurt(int amount, Fighter attacker, boolean continuous) {
+        if (blocksHit()) return false;
+
+        if (battle.versus && attacker != null && attacker != this) {
+            if (run.lowHealth()) amount += Math.round(amount * attacker.run.effect(Upgrade.EXECUTE) / 100f);
+            attacker.run.triggerCombatBonuses();
         }
 
         // Hostile hits and zones have no wizard owner. Barrels and duel spells do.
         float base = attacker == null && !battle.versus ? battle.run.difficulty.damage(amount) : amount;
         amount = Math.round(base * (1 + Math.min(1.8f, Math.max(0, battle.run.wave - 5) * 0.03f)));
+        if (bastion != null) amount = Math.round(amount * 0.8f);
         amount = Math.max(1, amount - run.effect(Upgrade.ARMOR));
         int damage = Math.min(run.health, amount);
         run.health -= damage;
         rumble.hitTaken(damage, run.maxHealth);
         if (attacker != null && attacker != this) attacker.rumble.hitDealt(damage);
-        run.invulnerable = battle.versus ? 0.30f : 0.82f;
+        // Burn ticks and Ram contact must not shield the rival from the next direct attack.
+        if (!continuous) run.invulnerable = battle.versus ? 0.30f : 0.82f;
         battle.shake = Math.max(battle.shake, Math.min(4.5f, 2.3f + damage * 0.065f));
         battle.popups.add(new Popup(pos, "-" + amount, EMBER));
 

@@ -56,7 +56,8 @@ final class LocalControls {
                 if (device != pads[0].controller && device != pads[1].controller) device = null;
             }
             float sustained = 0;
-            if (!fighter.alive()) sustained = 0.72f;
+            // Let the knockout pulse fade while the player reads the upgrade cards.
+            if (!fighter.alive() && battle.series == null) sustained = 0.72f;
             else if (mode == Mode.PLAYING && fighter.run.channelTime > 0) {
                 sustained = 0.20f + 0.06f * fighter.run.level(Upgrade.CHANNEL);
             }
@@ -136,6 +137,7 @@ final class LocalControls {
     boolean pressed(int index, Action action) {
         if (pad(index).pressed(action)) return true;
         if (local && pad(index).connected()) return false;
+        if (index == 0 && action == Action.STRIKE && Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)) return true;
         if (index == 0 && action == Action.DASH && Gdx.input.isKeyJustPressed(Keys.SHIFT_RIGHT)) return true;
         int key = keyboard(index, action);
         return key != Keys.UNKNOWN && Gdx.input.isKeyJustPressed(key);
@@ -171,10 +173,10 @@ final class LocalControls {
         }
     }
 
-    Ability requestedSpell(int index) {
+    Ability requestedSpell(int index, Hero hero) {
         Ability held = null;
         for (Ability spell : Ability.ALL) {
-            if (spell.repeats()) {
+            if (spell.repeats(hero)) {
                 if (held(index, spell)) held = spell;
             } else if (pressed(index, spell.action) || (spell.alternate != null && pressed(index, spell.alternate))) {
                 return spell;

@@ -189,14 +189,24 @@ public class MultiplayerTest {
         tempest.hero = Hero.TEMPEST;
         Battle team = new Battle(terrain, new GrovePaths(terrain), sound, 400, 512, wizard, tempest, false);
         wizard.coins = tempest.coins = 5000;
-        for (Upgrade item : Shop.FOUNTAIN.stock()) {
+        assertEquals(4, Shop.FOUNTAIN.stock(wizard.hero).size());
+        assertEquals(4, Shop.FOUNTAIN.stock(tempest.hero).size());
+        for (Upgrade item : Shop.FOUNTAIN.stock(wizard.hero)) {
+            assertFalse(tempest.buy(item));
             for (int i = 0; i < item.maxLevel; i++) assertTrue(wizard.buy(item));
         }
-        assertTrue(team.shopComplete(Shop.FOUNTAIN));
+        assertTrue(Shop.FOUNTAIN.complete(wizard));
+        assertFalse(team.shopComplete(Shop.FOUNTAIN));
         assertFalse(Shop.FOUNTAIN.complete(tempest));
+        assertEquals(5000, tempest.coins);
+        for (Upgrade item : Shop.FOUNTAIN.stock(tempest.hero)) {
+            assertFalse(wizard.buy(item));
+            for (int i = 0; i < item.maxLevel; i++) assertTrue(tempest.buy(item));
+        }
+        assertTrue(team.shopComplete(Shop.FOUNTAIN));
         for (RunState player : new RunState[]{wizard, tempest}) {
             assertFalse(team.shopComplete(Shop.SPIRE));
-            for (Upgrade item : Shop.SPIRE.stock()) {
+            for (Upgrade item : Shop.SPIRE.stock(player.hero)) {
                 for (int i = 0; i < item.maxLevel; i++) assertTrue(player.buy(item));
             }
             assertTrue(Shop.SPIRE.complete(player));
@@ -208,7 +218,7 @@ public class MultiplayerTest {
         start(false);
         battle.treasure = new GroveTreasure(map);
         two.run.coins = 500;
-        assertTrue(Shop.SPIRE.stock().contains(Upgrade.SATCHEL));
+        assertTrue(Shop.SPIRE.stock(two.run.hero).contains(Upgrade.SATCHEL));
         for (int i = 0; i < 3; i++) assertTrue(two.run.buy(Upgrade.SATCHEL));
         for (Fighter fighter : battle.fighters) {
             fighter.run.healthPotions = fighter.run.manaPotions = 3;
@@ -292,7 +302,7 @@ public class MultiplayerTest {
         assertNull(save.read(true));
     }
 
-    @Test public void mirrorDuelCopiesOnlyTheMatchingBuildAndLeavesBothSavesUntouched() {
+    @Test public void mirrorDuelStartsFreshAndLeavesBothSavesUntouched() {
         Preferences preferences = memoryPreferences();
         GroveSave save = new GroveSave(preferences);
         start(false);
@@ -310,33 +320,32 @@ public class MultiplayerTest {
         run.healthPotions = 0;
         save.write(solo);
 
-        RunState saved = save.read(false).run;
-        RunState player = RunState.mirrorBuild(Hero.WIZARD, saved);
-        RunState copy = RunState.mirrorBuild(Hero.WIZARD, player);
+        DuelSeries series = new DuelSeries(Hero.WIZARD, Hero.TEMPEST);
+        RunState player = series.build(0);
+        RunState copy = series.build(1);
         Battle duel = new Battle(terrain, new GrovePaths(terrain), sound, 400, 512, player, copy, true);
+        duel.series = series;
         duel.mirror = new MirrorOpponent();
         assertFalse(duel.twoHumans());
+        assertSame(Hero.WIZARD, player.hero);
+        assertSame(Hero.TEMPEST, copy.hero);
         for (RunState side : new RunState[]{player, copy}) {
-            assertEquals(145, side.health);
-            assertEquals(115, side.mana, 0);
-            assertEquals(21, side.damage);
-            assertEquals(Upgrade.JADE, side.robe);
-            assertEquals(Upgrade.SOLAR, side.staff);
-            assertEquals(60, side.effect(Upgrade.REACH));
+            assertEquals(120, side.health);
+            assertEquals(100, side.mana, 0);
+            assertEquals(18, side.damage);
+            assertFalse(side.has(Upgrade.JADE));
+            assertFalse(side.has(Upgrade.REACH));
             assertEquals(0, side.cooldown(BEAM), 0);
             assertEquals(1, side.healthPotions);
             assertEquals(1, side.wave);
         }
         assertTrue(copy.cast(BEAM));
         assertEquals(0, player.cooldown(BEAM), 0);
-        assertEquals(115, player.mana, 0);
+        assertEquals(100, player.mana, 0);
         save.write(duel);
         assertEquals(8, save.read(false).run.health);
         assertEquals(100, save.read(true).run.health);
-        RunState other = RunState.mirrorBuild(Hero.TEMPEST, saved);
-        assertEquals(Hero.TEMPEST, other.hero);
-        assertFalse(other.has(Upgrade.REACH));
-        assertEquals(18, other.damage);
+        assertTrue(save.read(false).run.has(Upgrade.REACH));
     }
 
     @Test public void soloAndCoopCheckpointsAreIndependentAndDuelsDoNotSave() {

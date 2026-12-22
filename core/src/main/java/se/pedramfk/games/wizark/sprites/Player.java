@@ -158,6 +158,11 @@ public final class Player {
 
     public void update(float delta, OrthographicCamera camera, Vector2 stickMove, Vector2 stickAim,
                        float speedMultiplier, boolean useArrows) {
+        update(delta, camera, stickMove, stickAim, speedMultiplier, useArrows, null);
+    }
+
+    public void update(float delta, OrthographicCamera camera, Vector2 stickMove, Vector2 stickAim,
+                       float speedMultiplier, boolean useArrows, Vector2 targetingInput) {
 
         boolean wasMoving = moving;
 
@@ -214,6 +219,14 @@ public final class Player {
                 collisions.clamp(moveTarget);
                 movingToTarget = true;
             }
+        }
+
+        if (targetingInput != null) {
+            // Steer the spell with the unscaled movement input, including analog stick tilt.
+            movingToTarget = false;
+            targetingInput.set(movement);
+            locomotionTime += delta;
+            return;
         }
 
         float distance = PLAYER_SPEED * speedMultiplier * delta;
@@ -329,6 +342,14 @@ public final class Player {
         return activeActionFrames == dashFrames;
     }
 
+    public void ram(Vector2 direction, float dt) {
+        movingToTarget = false;
+        activeActionFrames = null;
+        moving = true;
+        locomotionTime += dt * 2;
+        setFacing(direction.x, direction.y);
+    }
+
     public void cast(Ability spell, Vector2 direction, boolean quickBeam) {
         setFacing(direction.x, direction.y);
         mobileBeam = quickBeam && hero == Hero.WIZARD;
@@ -410,7 +431,8 @@ public final class Player {
         float activeStart = Math.max(previousActionTime, moveStart);
         float activeEnd = Math.min(currentActionTime, moveEnd);
         if (activeEnd > activeStart) {
-            collisions.move(position, movement.set(dashDirection).scl(DASH_SPEED * (activeEnd - activeStart)));
+            float speed = hero == Hero.BASTION ? DASH_SPEED * 0.7f : DASH_SPEED;
+            collisions.move(position, movement.set(dashDirection).scl(speed * (activeEnd - activeStart)));
         }
     }
 

@@ -31,6 +31,18 @@ final class WizardPalette {
         if (hero == Hero.TEMPEST) {
             dye(CLOTH, 0x28174b, 0x47337d, 0x6356b6, 0x9286fa, 0xd9cfff);
             dye(SCARF, 0x133854, 0x185c89, 0x2698b5, 0x5be2ef, 0xccffff);
+        } else if (hero == Hero.PYRE) {
+            dye(CLOTH, 0x321732, 0x632035, 0xa62c2a, 0xe94f28, 0xff9750);
+            dye(SCARF, 0x803720, 0xcf651b, 0xff9f21, 0xffda4b, 0xfff8b8);
+            dye(CRYSTAL, 0x8c1f24, 0xc9332d, 0xf45c21, 0xff9d24, 0xffde55, 0xfffcc5);
+        } else if (hero == Hero.BASTION) {
+            dye(CLOTH, 0x182338, 0x304665, 0x506989, 0x8cacca, 0xd1e4eb);
+            dye(SCARF, 0x553320, 0x9b551f, 0xd78824, 0xffc749, 0xffeba2);
+            dye(CRYSTAL, 0x703219, 0xb45421, 0xe58927, 0xffb534, 0xffe786, 0xfffee1);
+        } else if (hero == Hero.DRUID) {
+            dye(CLOTH, 0x102e32, 0x175047, 0x287649, 0x61aa48, 0xa6d558);
+            dye(SCARF, 0x532c24, 0x86412b, 0xb67736, 0xedb449, 0xffef96);
+            dye(CRYSTAL, 0x143934, 0x136b48, 0x21a763, 0x84e356, 0xcaff75, 0xf5ffd8);
         }
         this.robe = robe;
         this.staff = staff;
@@ -100,11 +112,70 @@ final class WizardPalette {
                     int center = left + FRAME_SIZE / 2;
                     robeEffect(strip, center, hat, frame);
                     if (hero == Hero.TEMPEST) stormCrown(strip, center, hat, frame);
+                    if (hero == Hero.PYRE) flames(strip, center, hat, frame);
+                    if (hero == Hero.DRUID) antlers(strip, center, hat, frame);
+                    if (hero == Hero.BASTION) battlements(strip, center, hat);
                 }
             }
             return new Texture(strip);
         } finally {
             strip.dispose();
+        }
+    }
+
+    private void battlements(Pixmap strip, int x, int hat) {
+        // Steel merlons and a gold keystone track the hat across all directions.
+        strip.setColor(0x152139ff);
+        strip.fillRectangle(x - 13, hat + 3, 27, 9);
+        for (int i = -1; i <= 1; i++) {
+            int left = x + 10 * i - 3;
+            strip.setColor(0x152139ff);
+            strip.fillRectangle(left, hat - 3, 7, 8);
+            strip.setColor(0x94b6d2ff);
+            strip.fillRectangle(left + 1, hat - 2, 5, 6);
+            strip.setColor(0xe4f6ffff);
+            strip.fillRectangle(left + 1, hat - 2, 5, 2);
+        }
+        strip.setColor(0x597698ff);
+        strip.fillRectangle(x - 12, hat + 4, 25, 4);
+        strip.setColor(0xffbf3dff);
+        strip.fillRectangle(x - 12, hat + 8, 25, 2);
+        strip.fillCircle(x, hat + 7, 3);
+        strip.drawPixel(x, hat + 6, 0xffffe2ff);
+    }
+
+    private void flames(Pixmap strip, int x, int hat, int frame) {
+        for (int i = -1; i <= 1; i++) {
+            int height = 11 + (i == 0 ? 5 : 0) + (frame + i * 2 + 8) % 4;
+            for (int j = 0; j < height; j++) {
+                int cx = x + i * (7 + j / 3) + Math.round(2 * MathUtils.sin(j * 0.48f + frame * 0.78f));
+                int y = hat + 10 - j, w = 3 - j * 4 / height;
+                strip.setColor(0x9e252aff);
+                strip.drawLine(cx - w - 1, y, cx + w + 1, y);
+                strip.setColor(j < 6 ? 0xffce33ff : 0xff7125ff);
+                strip.drawLine(cx - w, y, cx + w, y);
+                if (w >= 2) strip.drawPixel(cx, y, 0xfffaadff);
+            }
+            star(strip, x + 12 * i, hat - 8, frame + 3 * i + 8, 0xffcb43ff);
+        }
+    }
+
+    private void antlers(Pixmap strip, int x, int hat, int frame) {
+        for (int side = -1; side <= 1; side += 2) {
+            for (int j = 0; j < 3; j++) {
+                int px = x + side * (7 + 5 * j), py = hat + 12 - j * 5;
+                for (int k = -1; k <= 1; k++) {
+                    strip.setColor(k == 0 ? 0xffd58cff : 0x643a29ff);
+                    strip.drawLine(px + k, py, px + k + side * 5, py - 5);
+                    strip.drawLine(px + k, py, px + k, py - 7);
+                }
+                strip.setColor(0x165833ff);
+                strip.fillCircle(px - side, py - 8, 3);
+                strip.setColor(0x91de4eff);
+                strip.fillCircle(px - side, py - 9, 2);
+                strip.drawPixel(px - side, py - 10, 0xe2ff91ff);
+            }
+            star(strip, x + side * 22, hat - 5, frame + (side < 0 ? 4 : 0), 0xbcff55ff);
         }
     }
 

@@ -19,6 +19,10 @@ public final class WizardPreview implements Disposable {
     private float time;
 
     public void draw(SpriteBatch batch, Hero hero, Upgrade robe, Upgrade staff, float centerX, float centerY) {
+        draw(batch, hero, robe, staff, centerX, centerY, 2);
+    }
+
+    public void draw(SpriteBatch batch, Hero hero, Upgrade robe, Upgrade staff, float centerX, float centerY, float scale) {
         if (idle == null || this.hero != hero || this.robe != robe || this.staff != staff) {
             dispose();
             idle = new WizardPalette(robe, staff, hero).load("idle", "S");
@@ -30,7 +34,8 @@ public final class WizardPreview implements Disposable {
         int frame = Player.getFrameAtTime(time, durations);
         // The idle sprite's visible center is 57 px above the bottom of its 96 px cell.
         batch.setColor(Color.WHITE);
-        batch.draw(idle, centerX - FRAME_SIZE, centerY - 57 * 2, FRAME_SIZE * 2, FRAME_SIZE * 2,
+        float size = FRAME_SIZE * scale;
+        batch.draw(idle, centerX - size / 2, centerY - 57 * scale, size, size,
                 frame * FRAME_SIZE, 0, FRAME_SIZE, FRAME_SIZE, false, false);
     }
 

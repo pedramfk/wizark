@@ -60,6 +60,15 @@ dependencies {
 
 def os = System.properties['os.name'].toLowerCase(Locale.ROOT)
 
+tasks.register('simulateDuels', JavaExec) {
+  group = 'verification'
+  description = 'Run seeded, side-swapped duels without opening a game window.'
+  classpath = sourceSets.test.runtimeClasspath
+  mainClass = 'se.pedramfk.games.wizark.DuelSimulation'
+  workingDir = rootProject.file('assets')
+  maxHeapSize = '512m'
+}
+
 run {
   workingDir = rootProject.file('assets').path
 // You can uncomment the next line if your IDE claims a build failure even when the app closed properly.

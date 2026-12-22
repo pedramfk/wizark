@@ -16,7 +16,7 @@ final class GroveArt implements Disposable {
         BELLMAW(50, 46), HEXFOX(50, 44), ASTRALIS(50, 52), ECLIPSE(60, 60),
         TURRET(28, 32), ARROW(20, 10),
         CINDERBUG(28, 28), HAWKEYE(34, 32), MENDER(28, 34), RIMEHORN(36, 34),
-        CHECK(12, 10);
+        CHECK(12, 10), SENTRY(32, 42);
 
         final int width, height;
 
@@ -106,6 +106,51 @@ final class GroveArt implements Disposable {
         int stride = frame == 0 ? 1 : frame == 2 ? -1 : 0;
         int bob = frame % 2;
         switch (icon) {
+            case SENTRY:
+                layer(p, 0, 0, 0,
+                        "               #",
+                        "              #y",
+                        "             #yw",
+                        "            #yww",
+                        "           #nyww",
+                        "          #Noyyw",
+                        "           #noyy",
+                        "   ######   #noy",
+                        "  #FFFFFF#   #no",
+                        "  #FfffFu#    ##",
+                        "  #Ffffu#  #####",
+                        "  #Ffffu###FFFFF",
+                        "  #Ffffu:Ffffffu",
+                        "  #fuuuufuuuuuu:",
+                        "  #yyyyyyyyyyyyy",
+                        "   #nNNNNNNNNNNN",
+                        "    ##uuuuuuuuuu",
+                        "     #Fffffu:fff",
+                        "     #Fffffu:fff",
+                        "     #uuuuuuuuuu",
+                        "     #Ffu:fffu##",
+                        "     #Ffu:fff#Ny",
+                        "     #Ffu:ffu#ny",
+                        "     #uuuuuu:#ny",
+                        "     #Fffffu:#ny",
+                        "     #Fffffu:#ny",
+                        "     #Fffffu:###",
+                        "     #uuuuuuuuuu",
+                        "     #Ffu:ffffff",
+                        "     #Ffu:ffffff",
+                        "    ##uuuuuuuuuu",
+                        "   #Ffffffffffff",
+                        "   #fuuuuuuuuuuu",
+                        "  ##NNNNNNNNNNNN",
+                        " #Fyyyyyyyyyyyyy",
+                        " #Ffffffffffffff",
+                        " #ffuuuu:uuuuuuu",
+                        "#FFFffffffffffff",
+                        "#uuuuuuuuuuuuuuu",
+                        "################");
+                p.setColor(bob == 0 ? 0xfffcdeff : 0xffd64bff);
+                p.fillCircle(15, 5, 2);
+                break;
             case CHECK:
                 stamp(p, 0, 0, 0, false,
                         "         ## ",

@@ -10,7 +10,10 @@ final class Loadout implements Json.Serializable {
 
     int rank(Upgrade item) { return ranks[item.ordinal()]; }
     void own(Upgrade item) { ranks[item.ordinal()] = 1; }
-    void copyRanks(Loadout source) { System.arraycopy(source.ranks, 0, ranks, 0, ranks.length); }
+    void migrateTempestImpact() {
+        ranks[Upgrade.REPULSE.ordinal()] = Math.max(rank(Upgrade.REPULSE), rank(Upgrade.RAMMING));
+        ranks[Upgrade.RAMMING.ordinal()] = 0;
+    }
     float remaining(Ability spell) { return timers[spell.ordinal()]; }
     void start(Ability spell, float seconds) { timers[spell.ordinal()] = seconds; }
 
@@ -19,16 +22,20 @@ final class Loadout implements Json.Serializable {
     }
 
     boolean buy(RunState run, Upgrade item) {
+        if (!item.availableTo(run.hero)) return false;
         int owned = rank(item);
         if (run.equipped(item) || (!item.isSkin() && owned >= item.maxLevel)) return false;
         if (!item.shop.pay(run, item.price(owned))) return false;
+        grantRank(run, item);
+        return true;
+    }
 
+    void grantRank(RunState run, Upgrade item) {
         // Preserve the fraction remaining even when several upgrades modify the same timer.
         for (Ability spell : Ability.ALL) timers[spell.ordinal()] /= spell.duration(run);
-        ranks[item.ordinal()] = Math.min(owned + 1, item.maxLevel);
+        ranks[item.ordinal()] = Math.min(rank(item) + 1, item.maxLevel);
         item.purchased(run);
         for (Ability spell : Ability.ALL) timers[spell.ordinal()] *= spell.duration(run);
-        return true;
     }
 
     @Override public void write(Json json) {
@@ -43,7 +50,8 @@ final class Loadout implements Json.Serializable {
     @Override public void read(Json json, JsonValue data) {
         JsonValue savedRanks = data.get("ranks"), savedTimers = data.get("timers");
         for (Upgrade item : Upgrade.values()) {
-            int rank = savedRanks.getInt(item.name(), 0);
+            int previous = item == Upgrade.BURN ? savedRanks.getInt("BIND", savedRanks.getInt("SLEET", 0)) : 0;
+            int rank = savedRanks.getInt(item.name(), previous);
             ranks[item.ordinal()] = Math.max(0, Math.min(item.maxLevel, rank));
         }
         for (Ability spell : Ability.ALL) start(spell, savedTimers.getFloat(spell.name(), 0));

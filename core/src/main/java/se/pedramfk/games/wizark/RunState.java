@@ -8,6 +8,7 @@ public final class RunState {
     enum Mode { 
         READY,
         LOCAL,
+        DUEL_SETUP,
         PLAYING, 
         REST, 
         SHOP, 
@@ -23,9 +24,8 @@ public final class RunState {
     private static final int BASE_POTION_LIMIT = 3;
     static final float HEAL_DELAY = 6, MANA_DELAY = 3.2f;
     transient String soloCheckpoint, coopCheckpoint;
-    transient Hero savedSoloHero;
     transient int lesson;
-    transient boolean tutorial;
+    transient boolean tutorial, duel;
     Difficulty difficulty = Difficulty.NORMAL;
     Hero hero = Hero.WIZARD;
     int sigils;
@@ -36,6 +36,7 @@ public final class RunState {
     Shop shop = Shop.SUPPLIES;
     boolean intermission, revived;
     float restTime, shieldCooldown, bloodRush, chilled;
+    transient float rootTime, stunTime, frostSlow;
     int level = 1, wave = 1, remaining, kills, coins, clearGold;
     int health = 100, maxHealth = 100, maxMana = 100, damage = 18;
     int healthPotions = 1, manaPotions = 1;
@@ -54,7 +55,7 @@ public final class RunState {
 
         // run tests
         //wave = 35;
-        //coins = 1000000;
+        //coins = 10000;
         //sigils = 14;
 
     }
@@ -65,6 +66,7 @@ public final class RunState {
             levels = null;
             cooldowns = null;
         }
+        if (hero == Hero.TEMPEST) loadout.migrateTempestImpact();
         healthPotions = Math.min(healthPotions, potionLimit());
         manaPotions = Math.min(manaPotions, potionLimit());
         maxMana = 100 + effect(Upgrade.FOCUS);
@@ -86,20 +88,6 @@ public final class RunState {
 
     GroveArt.Icon[] pack() {
         return level == 2 ? stage().vaultPack() : stage().pack;
-    }
-
-    // Bring only permanent purchases into a duel. Each side starts with fresh timers and potions.
-    static RunState mirrorBuild(Hero selected, RunState saved) {
-        RunState duel = new RunState();
-        duel.hero = selected;
-        if (saved != null && saved.hero == selected) {
-            duel.loadout.copyRanks(saved.loadout);
-            duel.robe = saved.robe;
-            duel.staff = saved.staff;
-            duel.damage = saved.damage;
-            duel.mana = duel.maxMana = saved.maxMana;
-        }
-        return duel;
     }
 
     static RunState partner() {
@@ -134,8 +122,10 @@ public final class RunState {
     }
 
     float speedMultiplier() {
+        if (rootTime > 0 || stunTime > 0) return 0;
         if (intermission) return 1.75f;
-        return (bloodRush > 0 ? 1 + effect(Upgrade.RUSH) / 100f : 1f) * (chilled > 0 ? 0.60f : 1f);
+        float slow = chilled > 0 ? (frostSlow > 0 ? frostSlow : 0.4f) : 0;
+        return (bloodRush > 0 ? 1 + effect(Upgrade.RUSH) / 100f : 1f) * (1 - slow);
     }
 
     void openShop(Shop selected) {
@@ -154,6 +144,9 @@ public final class RunState {
         if (intermission && !waygateOpen()) restTime = Math.max(0, restTime - dt);
         bloodRush = Math.max(0, bloodRush - dt);
         chilled = Math.max(0, chilled - dt);
+        if (chilled == 0) frostSlow = 0;
+        stunTime = Math.max(0, stunTime - dt);
+        rootTime = Math.max(0, rootTime - dt);
         shieldCooldown = Math.max(0, shieldCooldown - dt);
         float recovering = Math.max(0, dt - regenDelay);
         regenDelay = Math.max(0, regenDelay - dt);
@@ -199,6 +192,8 @@ public final class RunState {
     }
 
     boolean cast(Ability ability) {
+        if (stunTime > 0) return false;
+        if (rootTime > 0 && (ability == Ability.DASH || (hero == Hero.BASTION && ability == Ability.BOLT))) return false;
         if (cooldown(ability) > 0 || channelTime > 0) return false;
         if (mana < cost(ability)) {
             if (noticeTime == 0) notice(manaPotions > 0 && manaDelay == 0
@@ -211,7 +206,8 @@ public final class RunState {
         return true;
     }
 
-    void kill() {
+    // Duels award these effects on a damaging hit, without advancing the campaign kill chain.
+    void triggerCombatBonuses() {
         if (health > 0 && health < maxHealth && lifeDelay == 0 && has(Upgrade.LIFE)) {
             health = Math.min(maxHealth, health + effect(Upgrade.LIFE));
             lifeDelay = 2;
@@ -228,6 +224,10 @@ public final class RunState {
                 }
             }
         }
+    }
+
+    void kill() {
+        triggerCombatBonuses();
         kills++;
         chainTime = 4f;
         if (++chain == 4) {
@@ -235,7 +235,7 @@ public final class RunState {
             mana = Math.min(maxMana, mana + 15);
             chainTime = 0;
             chain = 0;
-            notice("Triple shot!  +15 MP");
+            notice(hero == Hero.BASTION ? "Ram +50%!  +15 MP" : "Triple shot!  +15 MP");
         }
     }
 
@@ -248,7 +248,7 @@ public final class RunState {
     }
 
     int effect(Upgrade upgrade) {
-        return upgrade.effect(level(upgrade));
+        return upgrade.effect(level(upgrade), duel);
     }
 
     int price(Upgrade upgrade) {
@@ -261,6 +261,10 @@ public final class RunState {
 
     boolean buy(Upgrade upgrade) {
         return loadout.buy(this, upgrade);
+    }
+
+    void grantDuelUpgrade(Upgrade upgrade) {
+        loadout.grantRank(this, upgrade);
     }
 
     int potionLimit() {

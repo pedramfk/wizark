@@ -9,7 +9,7 @@ import static se.pedramfk.games.wizark.Upgrade.*;
 public class CampTest {
     @Test public void eachSkinChangesOnlyItsOwnSlotAndIsPaidForOnce() {
         RunState run = new RunState();
-        for (Upgrade item : Shop.CAMP.stock()) {
+        for (Upgrade item : Shop.CAMP.stock(run.hero)) {
             assertNotNull(item.skinColor());
             if (run.equipped(item)) continue;
             Upgrade previous = item.isRobe() ? run.robe : run.staff;

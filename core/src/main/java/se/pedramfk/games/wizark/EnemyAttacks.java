@@ -115,6 +115,9 @@ final class EnemyAttacks {
             if (pulse.radius > pulse.range) {
                 pulses.remove(i);
             } else if (pulse.radius > 0) {
+                for (Tower tower : battle.towers) {
+                    if (Math.abs(pulse.center.dst(tower.pos) - pulse.radius) <= Pulse.HALF_WIDTH) tower.contact(17);
+                }
                 for (Fighter fighter : battle.fighters) {
                     if (Math.abs(pulse.center.dst(fighter.pos) - pulse.radius) <= Pulse.HALF_WIDTH) fighter.hurt(17);
                 }
@@ -132,6 +135,9 @@ final class EnemyAttacks {
             if (zone.countdown <= -zone.element.duration) {
                 zones.remove(i);
                 continue;
+            }
+            for (Tower tower : battle.towers) {
+                if (zone.center.dst(tower.pos) <= zone.element.radius) tower.contact(zone.element.damage);
             }
             for (Fighter fighter : battle.fighters) {
                 if (zone.center.dst(fighter.pos) > zone.element.radius || !fighter.hurt(zone.element.damage)) continue;
@@ -195,10 +201,11 @@ final class EnemyAttacks {
         if (foe.charge > 0) {
             float travel = Math.min(foe.charge, dt);
             foe.charge -= dt;
-            battle.moveFoe(foe, foe.heading, travel * chargeSpeed(foe));
+            if (foe.rootTime <= 0) battle.moveFoe(foe, foe.heading, travel * chargeSpeed(foe));
             return true;
         }
         foe.attack -= dt;
+        if (foe.approach != null && foe.approach.advance(battle, foe, target, distance, dt)) return true;
         if (distance > 320) return false;
         if (foe.kind == RIMEHORN && distance > 145) return false;
         int wave = battle.run.wave;
@@ -326,7 +333,7 @@ final class EnemyAttacks {
             case HEXFOX:
                 Vector2 portal = spotAroundHero(target, direction, foe.pattern++ % 2 == 0 ? 38 : -38);
                 if (wave >= 22) zone(foe.pos, Element.FIRE);
-                if (portal != null) foe.pos.set(portal);
+                if (portal != null && foe.rootTime <= 0) foe.pos.set(portal);
                 direction.set(target.pos).sub(foe.pos).nor();
                 volley(foe, direction, rage ? 7 : 5, 19, 129, 13);
                 zone(target.pos, Element.FIRE);

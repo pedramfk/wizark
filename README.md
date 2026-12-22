@@ -12,15 +12,41 @@ On the title screen, choose **New game** with Enter or A, **Tutorial** with T or
 
 ### Solo hero
 
-Click **Wizard** or **Tempest** on the title screen, press **Q**, or use **up/down** on the keyboard or D-pad. **New game** and **Tutorial** use your selection. Leaving practice starts wave 1 with the same hero. The game remembers your choice separately from multiplayer. **Load game** restores the hero shown beside the saved wave.
+Click a portrait, press **Q**, or use **up/down** on the keyboard or D-pad. **New game** and **Tutorial** use your selection. Leaving practice starts wave 1 with the same hero. The game remembers your choice separately from multiplayer. **Load game** restores the hero shown beside the saved wave.
+
+| Hero | Strike | Dash | Area spell | Aimed spell |
+| --- | --- | --- | --- | --- |
+| Wizard | Strike | Dash | Slam | Beam |
+| Tempest | Arc | Surge | Nova | Storm |
+| Pyre | Spark | Stoke | Forge | Blaze |
+| Druid | Thorn | Sow | Bloom | Vine |
+| Bastion | Ram | Dash | Tremor | Tower |
+
+**Bastion** starts with 130 HP, takes 20% less damage and dashes at 70% speed. Tremor deals 65% of Slam's damage and slows enemies in the impact zone for two seconds.
+
+- **Ram** — Aim and hold Strike to charge up to 170 pixels. Each opponent in your path takes damage once, gets pushed sideways and slows for 1.4 seconds. Release early to stop beside a target. Releasing, hitting a wall or reaching the distance limit triggers a blast that damages and stuns nearby opponents. Ram has a 1.6-second base cooldown and deals 14 damage on contact. Its blast deals 18 damage in the campaign or 14 in duels before upgrades.
+- **Tower** — Hold the aimed spell and move the marker with the left stick or WASD, just like Storm. Player two can use I and the arrow keys. You stand still while placing. Release on clear ground to build for 42 MP. A red marker means the spot is blocked. Releasing there costs nothing.
+- A tower starts with 55 HP and automatically shoots the nearest enemy in range. Melee enemies can turn to attack it, and it can intercept hostile shots. Each Bastion can keep two towers. Building a third replaces the oldest. Towers disappear when destroyed, when their builder falls or when the wave ends.
+
+**Pyre** builds one heat for each Spark hit and each Stoke dash. The sparks above your hat track up to three heat. Aim Blaze to spend it all on a wider, stronger cone. Blaze works at zero heat too. Forge stuns nearby enemies and leaves a circle that burns twice, so try casting it before dashing away.
+
+**Druid** plants a seed wherever Thorn hits and at the start of each Sow dash. Vine roots targets in a line and plants seeds beneath them. Roots last 1.2 seconds, halved against bosses and duel rivals. Cast Bloom to stun nearby enemies and burst all seeds, even at a distance. A seed hit heals you for 4 HP once per cast. You can keep three seeds for seven seconds each. Planting near an existing seed replaces it.
 
 ### Mirror Duel
 
-Select a solo hero, then click **Mirror Duel**, press **V**, or press **B** on your controller. You control the mint **You** fighter with your usual solo controls. The gold **CPU** fighter uses the same hero, upgrades and outfit. If your solo checkpoint matches the selected hero, both fighters use that build. Otherwise both use the starting build.
+Click **Mirror Duel**, press **V**, or press **B** on your controller. Click the portraits to change your hero and the CPU's hero independently, or use **Q / J** on the keyboard or **L / R** on a controller. You can both play the same hero. Choose the difficulty and press **Enter / A** to start.
 
-Each fighter starts with 120 HP plus Heart bonuses, full mana, ready spells and one potion of each type. Difficulty affects the copy’s reaction time, aim, strafing speed and attack frequency. You have a moment to move before its first attack. After it dodges, try a follow-up shot before it can dodge again.
+Both fighters start each series with no upgrades. Bastion starts with 130 HP and the other heroes start with 120 HP. Each round restores full health and mana, resets cooldowns and gives each fighter one potion of each type. Each Satchel rank adds one of each starting potion and raises both carrying limits by one. The CPU opens with basic strikes and slows down after firing. On Easy and Normal, sidestepping makes its aim lag behind you. On Hard, it can anticipate movement.
 
-Knock out your copy to win. Press Enter or A to rematch, or H or Minus to return to the title. Mirror Duel leaves both campaign saves untouched.
+**Arena pickups** appear in random reachable locations, starting 4–7 seconds into combat and then every 6–10 seconds when space is available. Red restores up to 30 HP and blue restores up to 60 MP. If the matching bar is full, the pickup goes into potion storage if there is room. Either fighter can collect them. Only one of each type can be on the ground at a time, and they expire after 18 seconds.
+
+After each round, you and the CPU each pick one free upgrade from four random cards your own hero can use. All compatible ability upgrades except Phoenix and Vault (Leap) are available. Wizard needs Sunray before Sustain can appear. At least one card is hero-specific whenever possible. You can match the CPU's pick if it appears in your hand.
+
+**Duel effects** apply equally to both fighters. Lifebloom, Bloodlust and Flow trigger on damaging hits. Lifebloom and Flow can trigger once every two seconds. Reaper boosts damage against a rival at 30% HP or less. Impact stuns once per dash, Quake boosts damage and briefly stuns, and Frost Beam and its variants slow the rival. Dodging or blocking prevents these effects.
+
+**Duel balance** differs from the campaign shop values below. Each Power rank adds 2 damage and each Heart adds 18 HP. Prism and the hero's spell mastery grant 12% per rank to the affected hits. Flare adds 14% per rank to quick beams. These bonuses add together. When a single aimed spell hit exceeds 75% of the target's maximum HP, only a third of the excess counts. Quake adds 14 pixels of radius per rank. Pyre starts with one heat per Fuel rank. Aegis becomes ready 1.5 seconds into combat.
+
+Click a card, press **1–4**, or select with the arrows, stick or D-pad and confirm with **Enter / A** to start the next round. The score and upgrades last for the series. When either fighter has fewer than four choices left, **Enter / A** starts a fresh series. Use **H / Minus** from the results or pause screen to leave and reset. Both campaign saves stay untouched.
 
 ### Difficulty
 
@@ -46,20 +72,22 @@ Connect two Nintendo Switch Pro Controllers over USB. Open **Two players** and m
 | Load co-op | L | X |
 | Back | Esc | B |
 
-Choose **Wizard** or **Tempest** independently before starting co-op or versus. You can also click a portrait. Both players can choose the same hero. Loading co-op restores both heroes from the save. Older saves use Wizard.
+Choose any of the five heroes independently before starting co-op or versus. You can also click a portrait. Both players can choose the same hero. Loading co-op restores both heroes from the save. Older saves use Wizard.
 
 | Wizard | Tempest | How Tempest plays |
 | --- | --- | --- |
 | Strike | Arc | A faster, slightly weaker bolt jumps to one nearby enemy in co-op. |
 | Dash | Surge | Shock foes along your path once. The base cooldown is 2.4 seconds instead of 1.8. |
 | Slam | Nova | Stun enemies and clear shots in a smaller circle ahead of you. Aim toward incoming fire. |
-| Beam | Storm | Mark the ground under the first enemy in your aim lane. Three lightning strikes hit that spot. Move out of the ring to escape. |
+| Beam | Storm | Hold to move the targeting ring. Release to call down three lightning strikes at the marked spot, or up to six with Downpour. |
 
-Both heroes use the same controls and mana costs. In solo and co-op, Tempest’s Storm benefits from Beam upgrades at the Bazaar and Spire. Sentinel offers Deluge for extra Storm damage in the Sunray slot. Hail adds a slow in the Frost Beam slot. Nova benefits from Slam upgrades.
+**Aiming Storm** — Hold **R** and move the ring with the **left stick**. Tilt gently for fine adjustments. Center the stick to keep the ring in place. Tempest stands still while aiming. Release **R** to spend mana and start the cooldown. On keyboard, hold **R** and use **WASD**, or hold **I** and use the arrows for player two.
+
+All five heroes use the same controls and base mana costs. In solo and co-op, Tempest’s Storm benefits from Beam upgrades at the Bazaar and Spire. Sentinel offers Deluge for extra Storm damage in the Sunray slot. Hail adds a slow in the Frost Beam slot. Nova benefits from Slam upgrades.
 
 **Co-op** covers all 30 waves and endless play. Both heroes earn gold and sigils, then spend them separately. Only the player who opens a shop can buy from it. Potions go to the player who picks them up. Spells pass through teammates, but exploding barrels can hurt both of you. Stand inside a fallen teammate's ring for 1.6 seconds to revive them. Clearing a wave revives them too. The run ends when both heroes fall.
 
-**Versus** starts both heroes with 120 HP, 100 MP and the same potions. Slam clears incoming bolts, and you can jump or dash to evade a hit. After a knockout, press A or Enter for a rematch, or Minus or H for the title. Duels leave both campaign saves untouched.
+**Versus** starts both heroes with 100 MP and the same potions. Bastion starts with 130 HP and the other heroes start with 120 HP. Slam clears incoming bolts, and you can jump or dash to evade a hit. After a knockout, press A or Enter for a rematch, or Minus or H for the title. Duels leave both campaign saves untouched.
 
 The shared camera zooms out as you separate. P1 has a mint marker and P2 has a gold marker. With one controller, P1 uses WASD and the mouse and P2 uses the controller. With no controllers, P1 keeps WASD and the mouse and P2 uses the following keys. Press Esc to see both players' current controls.
 
@@ -78,11 +106,11 @@ The shared camera zooms out as you separate. P1 has a mint marker and P2 has a g
 | Enter | Begin, leave a shop, end a break early, or continue after victory |
 | H | Return to the title from pause or victory |
 | WASD, arrows, or left click | Move |
-| Hold Q or right mouse | Fire strikes toward the cursor, starting at 7 MP each |
+| Hold Q or right mouse | Fire strikes toward the cursor, starting at 7 MP each. Bastion charges until you release or reach the limit |
 | Shift | Dash in the direction you are moving. When stationary, dash toward the cursor |
 | Space | Jump over attacks while airborne |
-| E | Stun enemies and clear nearby embers |
-| R | Tap for a piercing beam. With Sunray, hold to channel and steer it |
+| E | Cast your area spell and clear nearby embers |
+| R | Wizard fires Beam or holds for Sunray. Hold to aim Storm or Tower and release to cast. Pyre casts Blaze and Druid casts Vine |
 | 1 / 2 | Drink a health or mana potion |
 | F | Trade near a landmark or travel through an open Waygate |
 | B | Open supplies anywhere or leave a shop. Click a card or press its number to buy |
@@ -100,10 +128,10 @@ Open **Button mapping** from the title or pause screen with **R** on the control
 | --- | --- |
 | Left stick | Move at variable speed |
 | Right stick | Aim independently. With the stick centered, aim follows movement or keeps the last direction while standing still |
-| Hold ZR or Y | Fire bolts |
+| Hold ZR or Y | Fire bolts or charge with Bastion. Release to end Ram |
 | ZL or X | Dash along your movement or, while stationary, in the aim direction |
 | B | Jump |
-| L / R | Slam / piercing beam |
+| L / R | Area spell / aimed spell. For Storm or Tower, hold R and aim with the left stick, then release |
 | D-pad left / right | Drink a health / mana potion |
 | Minus | Open supplies, leave a shop, or return to the title from pause or victory |
 | D-pad or left stick in shop | Select an upgrade |
@@ -128,6 +156,25 @@ If the controller prompts do not appear, press Plus and check that the computer 
 
 Waves 6–12 introduce Evil Wallchy's temporary walls, Swampy's reinforcements, Morlo's draining aura, Torro's arrow turrets, Bellmaw's shock waves, Hexfox's blinks and Astralis's falling stars. Later rematches combine attacks before the final fight with Eclipse. After wave 30, choose whether to continue after each victory. Take as long as you like between waves. Use the Waygate with F or A to travel between Starlight Grove and Ember Vault. Your build travels with you, and each map keeps its own treasure and barrels.
 
+### Fighting bosses at range
+
+When you pull away, watch for a red path with gold dots. The end ring marks where the boss will stop. The route locks in as soon as it appears, so step across it before the gold ring closes. A stun or root interrupts the move. Enraged bosses give less warning and recover sooner. Hexfox keeps its usual blink.
+
+| Boss | How it closes the gap |
+| --- | --- |
+| Briar King | Pulls forward twice. Use the pause between pulls to dodge. |
+| Storm Owl | Banks out to one side and swoops past you. |
+| Sun Scorpion | Charges straight through your position. Step sideways. |
+| Frost Queen | Skates in an S-curve and stops at casting distance. |
+| The Warden | Leaps onto the marked spot. Move clear of the landing ring. |
+| Evil Wallchy | Cuts a corner in two long strides. Watch for the turn. |
+| Swampy | Hops three times, alternating sides. |
+| Morlo | Accelerates into drain range. Save a dash for the red aura. |
+| Torro | Zigzags twice before stopping to fire. |
+| Bellmaw | Advances in three bursts with a pause between beats. |
+| Astralis | Spirals inward and finishes on the far side. |
+| Eclipse | Draws back, rushes through you and hooks around. |
+
 Bosses enrage at half health. Beating one collects leftover coins and awards bonus gold. Before each new wave you recover 20 HP and all your mana, then get 35 seconds to explore at increased speed. Opening a shop pauses the timer or battle. The next wave brings you directly to its starting point.
 
 ## Upgrades
@@ -141,14 +188,22 @@ A mint checkmark means you own every rank or outfit in a shop. In co-op, the min
 | Cottage | Three ranks each of Aegis, Lifebloom, Oakskin and Phoenix improve shield recharge, healing, armor and revival health. |
 | Bazaar | Upgrade beam width and damage, add side bolts, strengthen every fourth strike or finish weakened enemies faster. Each has three ranks. |
 | Either well | Bloodlust grants 15%, 30% or 50% speed for four seconds on kills. Echo, Flow and Windstep also have three ranks. |
-| Fountain | For the Wizard’s quick beams, Reach adds 60, 120 or 180 pixels of range and Flare adds 20%, 40% or 60% damage. Quick Beam lets you move while casting them and cuts their cooldown by 20%, 35% or 50%. Sustain adds 0.4, 0.8 or 1.2 seconds to Sunray. |
+| Fountain (Wizard) | Reach adds 60, 90 or 120 pixels of range and Flare adds 15%, 25% or 35% damage to quick beams. Quick Beam lets you move while casting them and cuts their cooldown by 20%, 35% or 50%. Sustain adds 0.4, 0.8 or 1.2 seconds to Sunray. |
+| Fountain (Tempest) | Downpour extends Storm to 4, 5 or 6 strikes, 0.36 seconds apart. Thunder adds 10%, 20% or 30% damage per strike. Burn ignites enemies within 11, 21 or 31 pixels of Surge’s path. Surge’s direct hit radius stays at 11 pixels. Horizon adds 25, 40 or 55 pixels of casting range. |
 | Spire | Satchel lets you carry 4, 5 or 6 of each potion. Conduit cuts the initial Beam cost to 36, 30 or 24 MP. Frost Beam slows enemies for two seconds, with half the slow against bosses. Afterglow grants 150, 250 or 350 ms of immunity after Dash or Surge. A gold ring shows when you’re protected. |
+| Fountain (Pyre) | Fuel raises heat capacity to 4, 5 or 6. Wildfire extends Blaze by 30, 60 or 90 pixels. Coals gives Forge 3, 4 or 5 burns. Kindle adds 2, 4 or 6 Spark damage. |
+| Fountain (Druid) | Pollen adds 12, 24 or 36 pixels to seed burst radius. Harvest adds 2, 4 or 6 HP to Bloom healing. Tangle extends Vine roots by 200, 400 or 600 ms. Barbs adds 2, 4 or 6 Thorn damage. |
+| Fountain (Bastion) | Momentum adds 45, 90 or 135 pixels to Ram distance. Aftershock adds 8, 16 or 24 pixels to the finishing blast radius. Masonry adds 20, 40 or 60 tower HP. Artillery adds 3, 6 or 9 damage per shot. |
 | Camp tent | Buy robes and staff skins independently. Re-equip owned items for free during the run. |
-| Sentinel | Spend one sigil earned every five victories on Sunray, Quake, Impact, Comet or Vault. Unspent sigils carry over. |
+| Sentinel | Spend sigils on Sunray, Quake, Impact, Comet or Vault. Tempest gets Deluge and Repulse in the Sunray and Impact slots. You earn a sigil every five victories. Unspent sigils carry over. |
 
 Tap Beam to fire a quick beam. Reach, Flare and Quick Beam work independently, even before you unlock Sunray at Sentinel. Once unlocked, holding Beam channels Sunray and roots you for up to 2.4 seconds, or 3.6 seconds with full Sustain. It costs 42 MP before Conduit to cast and another 35 MP per second while held. Release to stop.
 
-Quake enlarges and strengthens Slam, Impact stuns enemies in your dash path, and Comet increases strike radius and mana cost. With Vault, jump and move from the high side of a bank toward clear lower ground. Water and obstacles block the landing.
+Quake strengthens the initial area attack. Impact stuns enemies along Dash, Stoke or Sow. Pyre and Druid get Inferno and Bramble in place of Sunray to strengthen Blaze and Vine. Comet increases strike radius and mana cost. With Vault, jump and move from the high side of a bank toward clear lower ground. Water and obstacles block the landing.
+
+Tempest’s **Burn** follows the target and deals damage every half-second. The first tick deals 3, 4 or 5 damage depending on rank. Each tick deals one less until the fire goes out. Another Surge from the same caster refreshes the burn. Existing Bind and Sleet ranks carry over to Burn.
+
+Tempest’s **Repulse** gives each direct and chained Arc hit a 20%, 35% or 50% chance to push the target back an extra 12 pixels. Bosses and duel opponents move half as far. Roots and committed attack paths prevent the extra push. Existing Tempest saves keep their Impact ranks as Repulse.
 
 ## Tactics
 
@@ -162,6 +217,8 @@ Quake enlarges and strengthens Slam, Impact stuns enemies in your dash path, and
 ## Development
 
 Run `./gradlew core:test` for gameplay, catalog and save tests. To regenerate the original sound effects, run `python3 tools/generate_sounds.py`.
+
+Run `./gradlew :lwjgl3:simulateDuels --args="100 80747 0,6,18,max"` to simulate all ten hero matchups without a game window. See the [duel balance experiment](docs/duel-balance.md) for results and limitations.
 
 ### Adding shops, upgrades and abilities
 

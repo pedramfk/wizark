@@ -128,6 +128,10 @@ public final class GrovePaths {
         return best;
     }
 
+    public boolean clear(Vector2 from, Vector2 to) {
+        return map.inBounds(to.x, to.y) && clear(from.x, from.y, to.x, to.y);
+    }
+
     private boolean clear(float ax, float ay, float bx, float by) {
         for (Rectangle box : map.obstacles) {
             if (CollisionMap.crosses(ax, ay, bx, by, box)) return false;

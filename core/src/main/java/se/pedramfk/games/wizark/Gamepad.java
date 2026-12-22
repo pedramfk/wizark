@@ -294,7 +294,11 @@ final class Gamepad {
     }
 
     boolean down(Action action) {
-        return down(bindings.get(action));
+        return active && held(action);
+    }
+
+    boolean held(Action action) {
+        return held.contains(bindings.get(action));
     }
 
     boolean pressed(Action action) {

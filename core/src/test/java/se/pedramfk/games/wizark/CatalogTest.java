@@ -7,6 +7,7 @@ import org.junit.Test;
 
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.Assert.*;
@@ -15,34 +16,48 @@ import static se.pedramfk.games.wizark.Upgrade.*;
 public class CatalogTest {
     @Test public void allItemsAreReachableInTheRightShopAndHaveValidCards() {
         Set<Upgrade> seen = EnumSet.noneOf(Upgrade.class);
-        for (Shop shop : Shop.values()) {
-            if (shop != Shop.SUPPLIES) assertSame(shop, Shop.forLandmark(shop.landmark));
-            assertFalse(shop.name(), shop.stock().isEmpty());
-            for (int i = 0; i < shop.stock().size(); i++) {
-                Upgrade item = shop.stock().get(i);
-                assertTrue(item.name(), seen.add(item));
-                assertSame(shop, item.shop);
-                assertTrue(i >= shop.pageStart(i) && i < shop.pageStart(i) + shop.visibleCount(i));
-                assertEquals(shop.format == Shop.Format.OUTFITS, item.isSkin());
-                if (!item.isSkin()) assertNotNull(item.icon);
-                assertEquals(0, item.effect(0));
-                for (int rank = 0; rank <= item.maxLevel; rank++) {
-                    assertTrue(item.price(rank) >= 0);
-                    String text = item.describe(rank, "R");
-                    assertFalse(text, text.contains("#") || text.contains("{"));
-                }
-            }
+        for (Hero hero : Hero.values()) {
+            seen.addAll(checkCatalog(hero));
         }
         assertEquals(EnumSet.allOf(Upgrade.class), seen);
         assertNull(Shop.forLandmark("waygate"));
     }
 
+    private Set<Upgrade> checkCatalog(Hero hero) {
+        Set<Upgrade> seen = EnumSet.noneOf(Upgrade.class);
+        for (Shop shop : Shop.values()) {
+            if (shop != Shop.SUPPLIES) assertSame(shop, Shop.forLandmark(shop.landmark));
+            List<Upgrade> stock = shop.stock(hero);
+            assertFalse(shop.name(), stock.isEmpty());
+            for (int i = 0; i < stock.size(); i++) {
+                Upgrade item = stock.get(i);
+                assertTrue(item.name(), seen.add(item));
+                assertSame(shop, item.shop);
+                assertTrue(i >= shop.pageStart(i) && i < shop.pageStart(i) + shop.visibleCount(hero, i));
+                assertEquals(shop.format == Shop.Format.OUTFITS, item.isSkin());
+                if (!item.isSkin()) assertNotNull(item.icon);
+                assertEquals(0, item.effect(0));
+                for (int rank = 0; rank <= item.maxLevel; rank++) {
+                    assertTrue(item.price(rank) >= 0);
+                    String text = item.describe(hero, rank, "R");
+                    assertFalse(text, text.contains("#") || text.contains("{"));
+                }
+            }
+        }
+        return seen;
+    }
+
     @Test public void completionRequiresEveryRankAndOwnedOutfitAndSurvivesReload() {
+        for (Hero hero : Hero.values()) checkCompletion(hero);
+    }
+
+    private void checkCompletion(Hero hero) {
         RunState run = new RunState();
+        run.hero = hero;
         run.coins = run.sigils = 100000;
         for (Shop shop : Shop.values()) {
             assertFalse(shop.complete(run));
-            for (Upgrade item : shop.stock()) {
+            for (Upgrade item : shop.stock(hero)) {
                 while (run.level(item) < item.maxLevel) {
                     assertFalse(shop.complete(run));
                     assertTrue(run.buy(item));
@@ -57,6 +72,7 @@ public class CatalogTest {
         json.setUsePrototypes(false);
         RunState loaded = json.fromJson(RunState.class, json.toJson(run));
         loaded.restoreProgress();
+        assertSame(hero, loaded.hero);
         for (Shop shop : Shop.values()) assertTrue(shop.complete(loaded));
     }
 
@@ -71,10 +87,19 @@ public class CatalogTest {
             assertTrue(keys.add(spell.primaryKey));
             assertTrue(keys.add(spell.partnerKey));
         }
+        for (Hero hero : Hero.values()) checkCooldowns(hero);
+    }
+
+    private void checkCooldowns(Hero hero) {
         RunState run = new RunState();
+        run.hero = hero;
         run.coins = run.sigils = 100000;
         for (Upgrade item : values()) {
             if (item.isSkin()) continue;
+            if (!item.availableTo(run.hero)) {
+                assertFalse(run.buy(item));
+                continue;
+            }
             for (int rank = 1; rank <= item.maxLevel; rank++) {
                 assertTrue(item.name(), run.buy(item));
                 assertEquals(item.effect(rank), run.effect(item));
@@ -84,6 +109,38 @@ public class CatalogTest {
                 }
             }
             assertFalse(run.buy(item));
+        }
+    }
+
+    @Test public void repulseReplacesOnlyTempestsImpactAndInheritsItsRanks() {
+        Json json = new Json();
+        for (Hero hero : Hero.values()) {
+            RunState run = json.fromJson(RunState.class, "{hero:" + hero + ",loadout:{ranks:{RAMMING:2},timers:{}}}");
+            run.restoreProgress();
+            Upgrade offered = hero == Hero.TEMPEST ? REPULSE : RAMMING;
+            Upgrade other = hero == Hero.TEMPEST ? RAMMING : REPULSE;
+            assertSame(offered, Shop.SENTINEL.stock(hero).get(2));
+            assertFalse(Shop.SENTINEL.stock(hero).contains(other));
+            assertEquals(2, run.level(offered));
+            assertFalse(run.has(other));
+            assertEquals(hero == Hero.TEMPEST, Ability.BOLT.mastered(run));
+            assertEquals(hero != Hero.TEMPEST, Ability.DASH.mastered(run));
+            run.sigils = 1;
+            assertFalse(run.buy(other));
+            assertTrue(run.buy(offered));
+            assertEquals(3, run.level(offered));
+            assertEquals(0, run.sigils);
+        }
+    }
+
+    @Test public void savedSleetAndBindRanksTransferToBurn() {
+        Json json = new Json();
+        for (String legacy : new String[]{"BIND", "SLEET"}) {
+            Loadout saved = json.fromJson(Loadout.class, "{ranks:{" + legacy + ":2},timers:{}}");
+            assertEquals(2, saved.rank(BURN));
+            String updated = json.toJson(saved);
+            assertFalse(updated.contains(legacy));
+            assertEquals(2, json.fromJson(Loadout.class, updated).rank(BURN));
         }
     }
 

@@ -173,15 +173,17 @@ public class BattleTest {
     @Test public void reachAndFlareWorkOnBasicBeamsAndStackWithPrism() {
         run.coins = 1000;
         assertTrue(run.buy(Upgrade.PRISM));
+        int[] ranges = {60, 90, 120};
+        int[] damage = {104, 113, 122};
         for (int rank = 1; rank <= 3; rank++) {
             assertTrue(run.buy(Upgrade.REACH));
             assertTrue(run.buy(Upgrade.FLARE));
-            float range = Battle.BEAM_LENGTH + rank * 60;
+            float range = Battle.BEAM_LENGTH + ranges[rank - 1];
             Battle.Foe target = enemy(range - 10, 0, 200);
             assertTrue(player.cast(Ability.BEAM, Vector2.X));
             player.advanceSpells(0.2f);
             assertEquals(range, player.beamEnd.dst(player.spellOrigin), 0.001f);
-            assertEquals(90 + rank * 18, 200 - target.health);
+            assertEquals(damage[rank - 1], 200 - target.health);
             run.advance(6);
         }
     }
@@ -212,7 +214,7 @@ public class BattleTest {
         assertFalse(player.sunrayBeam);
         assertEquals(player.pos, player.spellOrigin);
         assertEquals(Vector2.X, player.rayDirection);
-        assertEquals(Battle.BEAM_LENGTH + 180, player.beamEnd.dst(player.spellOrigin), 0.001f);
+        assertEquals(Battle.BEAM_LENGTH + 120, player.beamEnd.dst(player.spellOrigin), 0.001f);
         assertEquals(28, distant.health);
         float remaining = run.duration(Ability.BEAM) * 0.5f - 0.2f;
         assertEquals(remaining, run.cooldown(Ability.BEAM), 0.001f);
@@ -263,7 +265,7 @@ public class BattleTest {
     }
 
     @Test public void afterglowStartsOnceWhenDashEndsAndExpiresAtEachRank() {
-        assertTrue(Shop.SPIRE.stock().contains(Upgrade.AFTERGLOW));
+        assertTrue(Shop.SPIRE.stock(run.hero).contains(Upgrade.AFTERGLOW));
         run.coins = 500;
         for (float duration : new float[]{0.15f, 0.25f, 0.35f}) {
             assertTrue(run.buy(Upgrade.AFTERGLOW));
